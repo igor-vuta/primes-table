@@ -22,7 +22,7 @@ Needs Node.js 20 or newer. No `npm install` is needed: there are no dependencies
 ```bash
 npm run cli -- 10      # console table
 npm start              # web page at http://localhost:3000
-npm test               # 132 tests
+npm test               # 141 tests
 npm run coverage       # coverage report
 ```
 
@@ -120,13 +120,15 @@ export function* formatTableLines(primes) {
   2. Sieve the short window after it ([`segmentedSieve.js`](src/primes/segmentedSieve.js)).
 
   The 10⁹-th prime takes ~70 ms; the 10¹²-th takes ~10 s.
+- **Search** by index (`5`, or row and column `5 x 8`) or by prime (`11`, or `11 x 19`). Finding a
+  prime's index is the same π(x) count. **Full screen** gives the table the whole window.
 - **Products past 2⁵³** use `BigInt`, so they stay exact.
 - **On GitHub Pages there is no server.** The same prime code runs in a Web Worker in the browser.
   With `npm start`, the Node.js server computes instead.
 
 ## Tests
 
-- 132 tests on Node's built-in runner, with 99.8% line coverage.
+- 141 tests on Node's built-in runner, with 99.8% line coverage.
 - The sieve is checked against trial division and against published values (π(10¹⁰), the
   10⁹-th prime), plus the exact output for N = 3.
 - [`test/performance.test.js`](test/performance.test.js) fails if generating primes gets slow.

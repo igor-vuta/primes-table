@@ -15,9 +15,14 @@ import { currentTheme } from './theme.js';
 const PIXEL_MODE_BELOW = 3;
 const TILES_FROM = 12;
 const NUMBERS_FROM = 22;
-const ROW_LABEL_SPACING = 26;
+const ROW_LABEL_SPACING = 28;
 const LABEL_GAP = 12;
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+const PRIME_FONT = `500 13px ${MONO}`;
+const INDEX_FONT = `500 10px ${MONO}`;
+
+/** "#5" for the 5th prime (i = 4). */
+const indexLabel = (i) => `#${(i + 1).toLocaleString('en-US')}`;
 
 export class TableRenderer {
   /** @param {HTMLCanvasElement} canvas */
@@ -27,7 +32,7 @@ export class TableRenderer {
     this.source = null;
     this.labelWidth = 0;
     this.headerWidth = 56;
-    this.headerHeight = 38;
+    this.headerHeight = 44;
     this.setTheme(currentTheme());
   }
 
@@ -46,10 +51,12 @@ export class TableRenderer {
   /** Sets the prime source and sizes the row header to fit the largest label. */
   setSource(source) {
     this.source = source;
-    this.ctx.font = `500 13px ${MONO}`;
+    this.ctx.font = PRIME_FONT;
     // Size for the exact form of the largest prime, even while only its estimate is known.
     const widest = Math.round(source.approx(source.n - 1) * 1.001).toLocaleString('en-US');
     this.labelWidth = this.ctx.measureText(widest).width;
+    this.ctx.font = INDEX_FONT;
+    this.labelWidth = Math.max(this.labelWidth, this.ctx.measureText(indexLabel(source.n - 1)).width);
     this.headerWidth = Math.ceil(this.labelWidth + 28);
   }
 
@@ -286,8 +293,17 @@ export class TableRenderer {
     ctx.fillRect(0, hh - 1, hw + view.width, 1);
     ctx.fillRect(hw - 1, 0, 1, hh + view.height);
 
-    ctx.font = `500 13px ${MONO}`;
     ctx.textBaseline = 'middle';
+
+    /** A prime with its index in small print underneath. */
+    const twoLines = (i, x, y) => {
+      ctx.font = PRIME_FONT;
+      ctx.fillText(this.label(i), x, y - 5.5);
+      ctx.font = INDEX_FONT;
+      ctx.globalAlpha = 0.8;
+      ctx.fillText(indexLabel(i), x, y + 7.5);
+      ctx.globalAlpha = 1;
+    };
 
     const inStrip = (x, y, w, h, drawLabels) => {
       ctx.save();
@@ -299,35 +315,40 @@ export class TableRenderer {
     };
 
     /** The hovered prime as a pill on top of the regular labels. */
-    const pill = (text, cx, cy, align) => {
-      const width = ctx.measureText(text).width + 14;
+    const pill = (i, cx, cy, align) => {
+      ctx.font = PRIME_FONT;
+      const primeWidth = ctx.measureText(this.label(i)).width;
+      ctx.font = INDEX_FONT;
+      const width = Math.max(primeWidth, ctx.measureText(indexLabel(i)).width) + 14;
+      // A column's pill stays fully visible even when its column is half off screen.
+      if (align === 'center') cx = Math.max(hw + width / 2 + 2, Math.min(cx, hw + view.width - width / 2 - 2));
       const left = align === 'right' ? hw - 8 - width : cx - width / 2;
       ctx.fillStyle = this.theme.accent;
       ctx.beginPath();
-      ctx.roundRect(left, cy - 10, width, 20, 6);
+      ctx.roundRect(left, cy - 15, width, 30, 6);
       ctx.fill();
       ctx.fillStyle = this.theme.accentInk;
-      ctx.fillText(text, align === 'right' ? hw - 15 : cx, cy + 0.5);
+      twoLines(i, align === 'right' ? hw - 15 : cx, cy);
     };
 
     inStrip(hw, 0, view.width, hh - 1, () => {
       ctx.textAlign = 'center';
       ctx.fillStyle = this.theme.headerText;
       for (let c = Math.ceil(cols.first / colStep) * colStep; c <= cols.last; c += colStep) {
-        ctx.fillText(this.label(c), colCentre(c), hh / 2);
+        twoLines(c, colCentre(c), hh / 2);
       }
-      if (hover) pill(this.label(hover.col), colCentre(hover.col), hh / 2, 'center');
+      if (hover) pill(hover.col, colCentre(hover.col), hh / 2, 'center');
     });
 
     inStrip(0, hh, hw - 1, view.height, () => {
       ctx.textAlign = 'right';
       ctx.fillStyle = this.theme.headerText;
       for (let r = Math.ceil(rows.first / rowStep) * rowStep; r <= rows.last; r += rowStep) {
-        ctx.fillText(this.label(r), hw - 14, rowCentre(r));
+        twoLines(r, hw - 14, rowCentre(r));
       }
       if (hover) {
         ctx.textAlign = 'right';
-        pill(this.label(hover.row), 0, rowCentre(hover.row), 'right');
+        pill(hover.row, 0, rowCentre(hover.row), 'right');
       }
     });
 

@@ -13,11 +13,12 @@
 
 export const MAX_CELL_SIZE = 240;
 
+const MIN_ASPECT = 0.6;
 const MAX_ASPECT = 2.2;
 
-/** Cell shape that makes an n x n table fill a wide body; square cells on a tall one. */
+/** Cell shape (width / height) that makes an n x n table fill the body, within reason. */
 export function fillAspect(width, height) {
-  return height > 0 ? Math.min(Math.max(width / height, 1), MAX_ASPECT) : 1;
+  return height > 0 ? Math.min(Math.max(width / height, MIN_ASPECT), MAX_ASPECT) : 1;
 }
 
 /** Width of one cell in CSS pixels. */

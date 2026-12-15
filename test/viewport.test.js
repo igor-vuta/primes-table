@@ -67,8 +67,9 @@ describe('wide cells', () => {
     assert.deepEqual(cellAt(view, 95, 45), { row: 0, col: 1 });
   });
 
-  it('keeps cells square on a tall body and never stretches them too far', () => {
-    assert.equal(fillAspect(300, 600), 1);
+  it('never stretches cells too far either way', () => {
+    assert.equal(fillAspect(300, 400), 0.75);
+    assert.equal(fillAspect(300, 600), 0.6);
     assert.equal(fillAspect(3000, 100), 2.2);
     assert.equal(fillAspect(300, 0), 1);
   });

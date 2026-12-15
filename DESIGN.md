@@ -9,6 +9,8 @@ Plain and quiet: the table is the only colourful thing on the page.
   A table that can be read whole opens whole, with cells stretched to fill the width.
 - **Clicks:** targets are 40 px high, 44 px on a phone. Options apply at once; only a typed N waits for Show.
   Clicking a cell keeps its product in the bar above the table.
+- **Full screen:** the same table card over the whole window, with search. "Back", Close or Escape leaves it.
+- **Search:** by index (5, or row and column 5 x 8) or by prime (11, or 11 x 19). Headers show both.
 - **Scrolling:** the table only takes a swipe it can use. At its edge, or when all of it is visible, the page scrolls.
 - **Diagonal** (the squares p², where the table mirrors itself): a thin outline, quieter than the selected cell's ring.
 - **Accent:** blue in light, mint in dark. It marks whatever is chosen and the main button.

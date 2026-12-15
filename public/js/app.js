@@ -18,6 +18,7 @@ import {
 import { ListedPrimes, PositionalPrimes } from './primeSource.js';
 import { detectBackend } from './backends.js';
 import { parseN, shortN } from './parseN.js';
+import { findCell } from './search.js';
 import { estimateNthPrime } from '../primes/nthPrime.js';
 import { DEFAULT_RANDOM_LIMIT } from '../primes/randomPrimes.js';
 import { MAX_LISTED_N, MAX_TABLE_N } from '../primes/limits.js';
@@ -25,8 +26,6 @@ import { MAX_LISTED_N, MAX_TABLE_N } from '../primes/limits.js';
 /** Cells this tall always have room for their number; a table that fits at MIN_FIT_SIZE opens whole. */
 const READABLE_CELL_SIZE = 64;
 const MIN_FIT_SIZE = 26;
-/** "Go to prime #" is only useful once a table is too long to take in at a glance. */
-const JUMP_FROM_N = 20;
 /** A press that moves less than this is a click, not a drag. */
 const CLICK_SLOP = 5;
 const ZOOM_STEP = 1.5;
@@ -158,6 +157,7 @@ function showPositional(n, backend) {
     n,
     estimate: estimateNthPrime,
     fetchRange: (start, count) => backend.range(start, count).then((result) => result.primes),
+    fetchPosition: (value) => backend.position(value),
     onLoad: () => {
       if (source !== positional) return; // a newer table replaced this one
       describeHover();
@@ -181,8 +181,7 @@ function setStatus(text, time, backend) {
 function startTable(newSource) {
   source = newSource;
   renderer.setSource(source);
-  $('#jump').hidden = source.n <= JUMP_FROM_N;
-  $('#jump-to').value = '';
+  showSearchNote('');
   view = openingView();
   untouched = true;
   hover = null;
@@ -194,11 +193,18 @@ function startTable(newSource) {
 
 /** A table that can be read whole is shown whole; a bigger one opens at its top-left corner. */
 function openingView() {
+  const whole = wholeView();
+  if (Math.min(whole.cellSize, cellWidth(whole)) >= MIN_FIT_SIZE) return whole;
+  return clampView({ ...whole, cellSize: READABLE_CELL_SIZE, offsetX: 0, offsetY: 0 });
+}
+
+/** The whole table, its cells shaped to fill the stage. */
+function wholeView() {
   const { width, height } = bodySize();
-  const aspect = fillAspect(width, height);
-  const fit = fitCellSize(source.n, width, height, aspect);
-  const cellSize = fit >= MIN_FIT_SIZE ? fit : READABLE_CELL_SIZE;
-  return clampView({ n: source.n, width, height, aspect, cellSize, offsetX: 0, offsetY: 0 });
+  let aspect = fillAspect(width, height);
+  // Tall cells suit a small table on a phone; in a big one, zoomed in, they would be too narrow for numbers.
+  if (fitCellSize(source.n, width, height, aspect) * aspect < MIN_FIT_SIZE) aspect = Math.max(aspect, 1);
+  return clampView({ n: source.n, width, height, aspect, cellSize: 0, offsetX: 0, offsetY: 0 });
 }
 
 // --- Drawing ----------------------------------------------------------------
@@ -216,11 +222,15 @@ function requestDraw() {
   frameRequested = true;
   requestAnimationFrame(() => {
     frameRequested = false;
-    if (!view) return;
-    loadVisiblePrimes();
-    updateZoomButtons();
-    renderer.draw(view, hover ?? selected, window.devicePixelRatio || 1);
+    drawNow();
   });
+}
+
+function drawNow() {
+  if (!view) return;
+  loadVisiblePrimes();
+  updateZoomButtons();
+  renderer.draw(view, hover ?? selected, window.devicePixelRatio || 1);
 }
 
 function updateZoomButtons() {
@@ -249,7 +259,7 @@ let busySince = 0;
 let loadingTimer = 0;
 
 function updateLoading() {
-  const busy = listPending || Boolean(source?.isLoading());
+  const busy = listPending || searching || Boolean(source?.isLoading());
   if (busy && !busySince) {
     busySince = performance.now();
     loadingTimer = setInterval(renderLoadingText, 250);
@@ -263,21 +273,34 @@ function updateLoading() {
 
 function renderLoadingText() {
   const seconds = (performance.now() - busySince) / 1000;
-  const what = listPending ? `Generating ${input.value.trim()} primes` : 'Counting primes to find these positions';
+  const what = listPending ? `Generating ${input.value.trim()} primes` : searching ? 'Counting the primes below that number' : 'Counting primes to find these positions';
   const hint = !listPending && source.n > 1e10 && seconds > 1.5 ? ' · huge N: up to ~30 s' : '';
   loadingText.textContent = `${what}… ${seconds.toFixed(1)} s${hint}`;
 }
 
-new ResizeObserver(() => {
+/**
+ * Matches the canvas to its box. Setting a canvas's size also erases it, so it is
+ * redrawn right here, before the browser paints: waiting for the next frame shows
+ * an empty table in between, which flickers while a phone's address bar slides away.
+ */
+function fitCanvasToStage() {
   const dpr = window.devicePixelRatio || 1;
   const rect = stage.getBoundingClientRect();
-  canvas.width = Math.round(rect.width * dpr);
-  canvas.height = Math.round(rect.height * dpr);
+  const width = Math.round(rect.width * dpr);
+  const height = Math.round(rect.height * dpr);
+  if (canvas.width === width && canvas.height === height) return;
+  canvas.width = width;
+  canvas.height = height;
   canvas.style.width = `${rect.width}px`;
   canvas.style.height = `${rect.height}px`;
-  if (view) view = untouched ? openingView() : clampView({ ...view, ...bodySize() });
-  requestDraw();
-}).observe(stage);
+  if (view) {
+    if (untouched) view = openingView();
+    else if (showsWholeTable(view)) view = wholeView(); // it was all visible, so it stays so
+    else view = clampView({ ...view, ...bodySize() });
+  }
+  drawNow();
+}
+new ResizeObserver(fitCanvasToStage).observe(stage);
 
 // --- Interaction: zoom, pan, pinch, hover -------------------------------------
 
@@ -398,11 +421,7 @@ canvas.addEventListener('pointerleave', () => {
 });
 
 const goHome = () => view && update(clampView({ ...view, offsetX: 0, offsetY: 0 }));
-const fitAll = () => {
-  if (!view) return;
-  const aspect = fillAspect(view.width, view.height);
-  update(clampView({ ...view, aspect, cellSize: 0 }));
-};
+const fitAll = () => view && update(wholeView());
 
 canvas.addEventListener('keydown', (event) => {
   if (!view) return;
@@ -412,12 +431,7 @@ canvas.addEventListener('keydown', (event) => {
   else if (event.key === '+' || event.key === '=') zoomBy(ZOOM_STEP);
   else if (event.key === '-') zoomBy(1 / ZOOM_STEP);
   else if (event.key === 'Home') goHome();
-  else if (event.key === 'Escape') {
-    selected = null;
-    hover = null;
-    describeHover();
-    requestDraw();
-  } else if (event.key === 'f' || event.key === 'F') fitAll();
+  else if (event.key === 'f' || event.key === 'F') fitAll();
   else return;
   event.preventDefault();
 });
@@ -433,33 +447,126 @@ canvas.addEventListener('dblclick', (event) => {
   describeHover();
 });
 
-/** "Go to prime #k": show the k-th prime's row and column, where the square k × k sits. */
-$('#jump').addEventListener('submit', (event) => {
+// --- Searching by index or by prime ------------------------------------------------
+
+const searchForm = $('#search');
+const searchText = $('#search-text');
+const searchBy = searchForm.elements.by;
+let searching = false;
+
+function updateSearchHint() {
+  searchText.placeholder = searchBy.value === 'index' ? '5 or 5 x 8' : '11 or 11 x 19';
+}
+updateSearchHint();
+searchForm.addEventListener('change', (event) => {
+  if (event.target.type !== 'radio') return;
+  updateSearchHint();
+  showSearchNote('');
+});
+
+function showSearchNote(text, isError = false) {
+  const note = $('#search-note');
+  note.textContent = text;
+  note.hidden = !text;
+  note.classList.toggle('error', isError);
+  searchText.setAttribute('aria-invalid', String(isError));
+}
+
+searchForm.addEventListener('submit', async (event) => {
   event.preventDefault();
-  if (!view) return;
-  const jumpInput = $('#jump-to');
-  const k = parseN(jumpInput.value);
-  const valid = Number.isSafeInteger(k) && k >= 1 && k <= view.n;
-  jumpInput.setAttribute('aria-invalid', String(!valid));
-  if (!valid) {
-    jumpInput.focus();
-    return showError(`Go to: enter a prime number position from 1 to ${fmt(view.n)}`);
+  if (!view || searching) return;
+  const searched = source;
+  const text = searchText.value.trim();
+  const by = searchBy.value;
+  showSearchNote('');
+  searching = true;
+  updateLoading();
+  let found;
+  try {
+    found = await findCell(text, by, searched);
+  } catch (err) {
+    found = { error: err.message };
   }
-  saveToUrl({ goto: jumpInput.value.trim() });
-  const cellSize = Math.max(view.cellSize, READABLE_CELL_SIZE);
+  searching = false;
+  updateLoading();
+  if (source !== searched) return; // a newer table replaced the one being searched
+  if (found.error) return showSearchNote(found.error, true);
+  showSearchNote(found.note);
+  saveToUrl({ goto: text, by });
+  selected = { row: found.row, col: found.col };
+  hover = null;
+  describeHover();
+  // Cells that are readable already keep their size.
+  centreOn(selected, view.cellSize >= MIN_FIT_SIZE ? view.cellSize : READABLE_CELL_SIZE);
+});
+
+function centreOn({ row, col }, cellSize) {
   const width = cellWidth({ ...view, cellSize });
-  const index = k - 1;
   update(
     clampView({
       ...view,
       cellSize,
-      offsetX: index * width - view.width / 2 + width / 2,
-      offsetY: index * cellSize - view.height / 2 + cellSize / 2,
+      offsetX: (col + 0.5) * width - view.width / 2,
+      offsetY: (row + 0.5) * cellSize - view.height / 2,
     }),
   );
-  selected = { row: index, col: index };
-  hover = null;
-  describeHover();
+}
+
+// --- Full-screen view ---------------------------------------------------------------
+
+// It fills the window rather than using the Fullscreen API, which iPhones don't have.
+// It is a step in the browser history, so "back" closes it, and the link opens it.
+const isExpanded = () => document.body.classList.contains('expanded');
+let openedFromPage = false;
+
+function setExpanded(expanded) {
+  if (expanded === isExpanded()) return;
+  document.body.classList.toggle('expanded', expanded);
+  for (const el of document.querySelectorAll('.hero, #controls, #code')) el.inert = expanded;
+  $('#expand').textContent = expanded ? 'Close' : 'Full screen';
+  $('#expand').setAttribute('aria-pressed', String(expanded));
+  fitCanvasToStage();
+  if (view && selected && !showsWholeTable(view)) centreOn(selected, view.cellSize);
+}
+
+$('#expand').addEventListener('click', () => {
+  if (isExpanded()) return closeExpanded();
+  const params = new URLSearchParams(location.search);
+  params.set('view', 'table');
+  history.pushState(null, '', `?${params}`);
+  openedFromPage = true;
+  setExpanded(true);
+});
+
+function closeExpanded() {
+  const params = new URLSearchParams(location.search);
+  params.delete('view');
+  if (openedFromPage) {
+    const url = `?${params}`;
+    // Step back, then carry over anything searched for while it was open.
+    addEventListener('popstate', () => history.replaceState(null, '', url), { once: true });
+    history.back();
+  } else {
+    history.replaceState(null, '', `?${params}`);
+    setExpanded(false);
+  }
+}
+
+addEventListener('popstate', () => {
+  const expanded = new URLSearchParams(location.search).get('view') === 'table';
+  openedFromPage = expanded;
+  setExpanded(expanded);
+});
+
+// Escape first lets go of the selected cell, then leaves the full-screen view.
+addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  if (selected) {
+    selected = null;
+    hover = null;
+    describeHover();
+    requestDraw();
+  } else if (isExpanded()) closeExpanded();
 });
 
 $('#zoom-in').addEventListener('click', () => zoomBy(ZOOM_STEP));
@@ -478,8 +585,8 @@ function describeHover() {
   const { row, col } = cell;
   const a = source.get(row);
   const b = source.get(col);
-  // For big tables, say which prime it is too: "7 (#4)" is the 4th prime.
-  const position = (i) => (source.n > 100 ? ` (#${fmt(i + 1)})` : '');
+  // Say which prime it is too: "7 (#4)" is the 4th prime.
+  const position = (i) => ` (#${fmt(i + 1)})`;
   const prime = (value, i) => (value === undefined ? `≈${compactNumber(source.approx(i))}` : fmt(value));
   const product =
     a !== undefined && b !== undefined
@@ -499,11 +606,14 @@ onThemeChange((theme) => {
   requestDraw();
 });
 
-// --- Shareable links: ?n=1T&mode=first&algorithm=sieve&goto=1T --------------
+// --- Shareable links: ?n=1T&mode=first&algorithm=sieve&goto=1T&by=index&view=table --------------
 
 function saveToUrl(changes) {
   const params = new URLSearchParams(location.search);
-  if ('n' in changes) params.delete('goto'); // a new table starts at the top-left
+  if ('n' in changes) {
+    params.delete('goto'); // a new table starts at the top-left
+    params.delete('by');
+  }
   for (const [key, value] of Object.entries(changes)) params.set(key, value);
   history.replaceState(null, '', `?${params}`);
 }
@@ -513,14 +623,17 @@ async function restoreFromUrl() {
   if (params.has('n')) input.value = params.get('n');
   if (params.has('mode')) modeSelect.value = params.get('mode');
   if (params.has('algorithm')) algorithmSelect.value = params.get('algorithm');
+  setExpanded(params.get('view') === 'table');
   form.requestSubmit();
   if (params.has('goto')) {
     // Wait for the table (and the backend) to be ready, then jump.
     await backendReady;
     const waitForTable = () => {
       if (!view) return requestAnimationFrame(waitForTable);
-      $('#jump-to').value = params.get('goto');
-      $('#jump').requestSubmit();
+      searchText.value = params.get('goto');
+      if (params.has('by')) searchBy.value = params.get('by');
+      updateSearchHint();
+      searchForm.requestSubmit();
     };
     waitForTable();
   }

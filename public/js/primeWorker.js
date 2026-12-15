@@ -5,21 +5,24 @@
  *
  * Messages in:  { id, kind: 'list', options: { n, mode, algorithm } }
  *               { id, kind: 'range', options: { start, count, known? } }
- * Messages out: { id, result: { ...options, elapsedMs, primes } } or { id, error }
+ *               { id, kind: 'position', options: { value } }
+ * Messages out: { id, result: { ...options, elapsedMs, primes } }   (position: { position, isPrime })
+ *               or { id, error }
  */
-import { generatePrimes, primesFromPosition } from '../primes/index.js';
+import { generatePrimes, locatePrime, primesFromPosition } from '../primes/index.js';
 
 const handlers = {
-  list: (options) => generatePrimes(options),
-  range: ({ start, count, known }) => primesFromPosition(start, count, known),
+  list: (options) => ({ primes: generatePrimes(options) }),
+  range: ({ start, count, known }) => ({ primes: primesFromPosition(start, count, known) }),
+  position: ({ value }) => locatePrime(value),
 };
 
 self.addEventListener('message', ({ data: { id, kind, options } }) => {
   try {
     const started = performance.now();
-    const primes = handlers[kind](options);
+    const answer = handlers[kind](options);
     const elapsedMs = Number((performance.now() - started).toFixed(3));
-    self.postMessage({ id, result: { ...options, elapsedMs, primes } });
+    self.postMessage({ id, result: { ...options, elapsedMs, ...answer } });
   } catch (error) {
     self.postMessage({ id, error: error.message });
   }

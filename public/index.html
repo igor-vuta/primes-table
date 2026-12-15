@@ -55,20 +55,25 @@
         <p id="algorithm-note" class="note" hidden></p>
       </form>
 
-      <main class="table-card">
+      <main id="table-card" class="table-card">
         <div class="toolbar">
           <p id="info" class="empty"><span id="info-factors"></span><strong id="info-product"></strong></p>
-          <form id="jump" class="jump" novalidate hidden>
-            <label for="jump-to"><span class="wide-only">Go to </span>prime #</label>
-            <input id="jump-to" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" />
-            <button type="submit">Go</button>
+          <form id="search" class="search" role="search" novalidate>
+            <div class="segmented" role="radiogroup" aria-label="Search by">
+              <label><input type="radio" name="by" value="index" checked /><span>Index</span></label>
+              <label><input type="radio" name="by" value="prime" /><span>Prime</span></label>
+            </div>
+            <input id="search-text" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Find a cell" aria-describedby="search-note" />
+            <button type="submit">Find</button>
           </form>
           <div class="zoom" role="group" aria-label="Zoom">
             <button id="zoom-out" type="button" aria-label="Zoom out" title="Zoom out (−)">−</button>
             <button id="zoom-in" type="button" aria-label="Zoom in" title="Zoom in (+)">+</button>
             <button id="zoom-fit" type="button" title="Show the whole table (F)">Fit</button>
           </div>
+          <button id="expand" type="button" aria-pressed="false">Full screen</button>
         </div>
+        <p id="search-note" class="search-note" role="status" hidden></p>
         <div id="stage">
           <canvas
             id="table"

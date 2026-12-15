@@ -4,6 +4,9 @@
  *   - get(i):    the exact prime, or undefined if it isn't loaded yet;
  *   - approx(i): a value that is good enough for colouring and layout, always available.
  *
+ * Searching asks one more: locate(value), the index of the largest prime <= value
+ * (-1 if there is none) and whether it is exactly that value.
+ *
  * Two implementations:
  *   - ListedPrimes:     all N primes in memory (N up to a million).
  *   - PositionalPrimes: primes fetched in blocks by position, only for the
@@ -28,6 +31,18 @@ export class ListedPrimes {
     return this.primes[i];
   }
 
+  /** Binary search; works for random primes too, as they are sorted. */
+  async locate(value) {
+    let low = 0;
+    let high = this.n;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (this.primes[middle] <= value) low = middle + 1;
+      else high = middle;
+    }
+    return { index: low - 1, exact: this.primes[low - 1] === value };
+  }
+
   /** Everything is already loaded. */
   request() {}
 
@@ -49,12 +64,15 @@ export class PositionalPrimes {
    * @param {(start: number, count: number, known?: {position: number, prime: number}) => Promise<number[]>} options.fetchRange
    *        primes at 1-based positions start .. start + count - 1; `known` is a prime
    *        shortly before start, which lets the backend skip the expensive counting step
+   * @param {(value: number) => Promise<{position: number, isPrime: boolean}>} [options.fetchPosition]
+   *        how many primes are <= value, and whether it is one
    * @param {(position: number) => number} options.estimate approximate nth prime
    * @param {() => void} [options.onLoad] called whenever new primes arrive
    */
-  constructor({ n, fetchRange, estimate, onLoad = () => {} }) {
+  constructor({ n, fetchRange, fetchPosition, estimate, onLoad = () => {} }) {
     this.n = n;
     this.fetchRange = fetchRange;
+    this.fetchPosition = fetchPosition;
     this.estimate = estimate;
     this.onLoad = onLoad;
     this.blocks = new Map(); // block number -> number[] (Map keeps insertion order: oldest first)
@@ -70,6 +88,11 @@ export class PositionalPrimes {
 
   approx(i) {
     return this.get(i) ?? this.estimate(i + 1);
+  }
+
+  async locate(value) {
+    const { position, isPrime } = await this.fetchPosition(value);
+    return { index: position - 1, exact: isPrime };
   }
 
   isLoading() {

@@ -3,6 +3,7 @@
  *   list({ n, mode, algorithm }) -> Promise<{ primes, elapsedMs, ... }>
  *   range(start, count, known?)  -> Promise<{ primes, elapsedMs, ... }>
  *     (known = { position, prime }: a prime before start, so no counting is needed)
+ *   position(value)              -> Promise<{ position, isPrime, ... }>
  *
  * - The Node API, when the page is served by `npm start`.
  * - A Web Worker running the same code in the browser, when the page is
@@ -26,6 +27,7 @@ export function createApiBackend() {
         count,
         ...(known && { knownPosition: known.position, knownPrime: known.prime }),
       }),
+    position: (value) => get('api/primes/position', { value }),
   };
 }
 
@@ -53,6 +55,7 @@ export function createWorkerBackend() {
     name: 'your browser (Web Worker)',
     list: (options) => call('list', options),
     range: (start, count, known) => call('range', { start, count, known }),
+    position: (value) => call('position', { value }),
   };
 }
 

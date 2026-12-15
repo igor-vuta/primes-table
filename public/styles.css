@@ -113,7 +113,7 @@ h1 {
   grid-template-columns: var(--side) minmax(0, 1fr);
   gap: 20px;
   /* The title and the whole table fit on one screen. */
-  height: clamp(500px, 100dvh - 176px, 900px);
+  height: clamp(500px, 100svh - 176px, 900px);
 }
 
 .controls {
@@ -326,6 +326,7 @@ fieldset:disabled input {
 
 .toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px 20px;
   padding: 8px 8px 8px 16px;
@@ -334,7 +335,7 @@ fieldset:disabled input {
 
 /* Two lines, the product on its own so that it is never cut short. */
 #info {
-  flex: 1;
+  flex: 1 1 240px;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -363,7 +364,7 @@ fieldset:disabled input {
   display: none;
 }
 
-.jump,
+.search,
 .zoom {
   display: flex;
   align-items: center;
@@ -371,18 +372,33 @@ fieldset:disabled input {
   margin: 0;
 }
 
-.jump[hidden] {
+.search .segmented {
+  padding: 2px;
+}
+
+.search .segmented span {
+  height: calc(var(--control) - 6px);
+  padding: 0 10px;
+}
+
+.search > input {
+  width: 150px;
+}
+
+.search-note {
+  margin: 0;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 14px;
+}
+
+.search-note[hidden] {
   display: none;
 }
 
-.jump label {
-  color: var(--muted);
-  font-size: 14px;
-  white-space: nowrap;
-}
-
-.jump input {
-  width: 96px;
+.search-note.error {
+  color: var(--danger);
 }
 
 .zoom button {
@@ -453,6 +469,26 @@ canvas:focus-visible {
   to {
     transform: rotate(360deg);
   }
+}
+
+/* --- Full screen: the same table card over the whole window ------------------- */
+
+body.expanded {
+  overflow: hidden;
+}
+
+.expanded .table-card {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  border: 0;
+  border-radius: 0;
+  background: var(--bg);
+}
+
+.expanded #stage {
+  flex: 1;
+  height: auto;
 }
 
 /* --- Code ------------------------------------------------------------------- */
@@ -635,27 +671,32 @@ pre {
     font-size: 16px;
   }
 
-  .wide-only {
-    display: none;
-  }
-
-  /* With "Go to prime #" in the bar, the product gets a line of its own. */
-  .toolbar:has(.jump:not([hidden])) #info {
+  #info {
     flex-basis: 100%;
   }
 
-  .zoom {
-    margin-left: auto;
+  /* On a phone the page keeps to the essentials; searching happens in the full-screen view. */
+  body:not(.expanded) .search {
+    display: none;
   }
 
-  .jump input {
-    width: 64px;
-    padding: 0 8px;
+  .search {
+    flex-basis: 100%;
+  }
+
+  .search > input {
+    flex: 1;
+    width: 0;
+  }
+
+  #expand {
+    margin-left: auto;
   }
 
   #stage {
     flex: none;
-    height: min(100vw, 64dvh);
+    /* svh, not dvh: dvh changes with every frame while the address bar slides away. */
+    height: min(100vw, 64svh);
   }
 
   .code-layout {
