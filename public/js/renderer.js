@@ -1,4 +1,5 @@
-import { DARK_TEXT_FROM, colorAt, compactNumber, fitCellText, visibleRange } from './viewport.js';
+import { colorAt, compactNumber, fitCellText, visibleRange } from './viewport.js';
+import { currentTheme } from './theme.js';
 
 /**
  * Draws the multiplication table onto a canvas.
@@ -16,30 +17,7 @@ const TILES_FROM = 12;
 const NUMBERS_FROM = 22;
 const ROW_LABEL_SPACING = 26;
 const LABEL_GAP = 18;
-const MONO = '"Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
-
-/** Colours from DESIGN.md. */
-const THEME = {
-  panel: '#161920',
-  frame: '#12141a',
-  headerText: '#8b93a7',
-  accent: '#e8b04b',
-  accentInk: '#16130c',
-  lightInk: 'rgba(255, 255, 255, 0.94)',
-  darkInk: '#16130c',
-  crosshair: 'rgba(255, 255, 255, 0.10)',
-  hovered: '#ffffff',
-  divider: '#272c38',
-};
-
-/** 256 precomputed colours, so drawing allocates nothing per cell or pixel. */
-const PALETTE = new Uint8ClampedArray(256 * 3);
-const PALETTE_CSS = [];
-for (let i = 0; i < 256; i++) {
-  const rgb = colorAt(i / 255);
-  PALETTE.set(rgb, i * 3);
-  PALETTE_CSS.push(`rgb(${rgb.join(',')})`);
-}
+const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 
 export class TableRenderer {
   /** @param {HTMLCanvasElement} canvas */
@@ -50,6 +28,19 @@ export class TableRenderer {
     this.labelWidth = 0;
     this.headerWidth = 56;
     this.headerHeight = 34;
+    this.setTheme(currentTheme());
+  }
+
+  /** Switches colours (light or dark, see theme.js) and precomputes the 256-colour heat-map palette. */
+  setTheme(theme) {
+    this.theme = theme;
+    this.palette = new Uint8ClampedArray(256 * 3);
+    this.paletteCss = [];
+    for (let i = 0; i < 256; i++) {
+      const rgb = colorAt(i / 255, theme.gradient);
+      this.palette.set(rgb, i * 3);
+      this.paletteCss.push(`rgb(${rgb.join(',')})`);
+    }
   }
 
   /** Sets the prime source and sizes the row header to fit the largest label. */
@@ -88,7 +79,7 @@ export class TableRenderer {
   draw(view, hover, dpr) {
     const { ctx } = this;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = THEME.frame;
+    ctx.fillStyle = this.theme.frame;
     ctx.fillRect(0, 0, this.canvas.width / dpr, this.canvas.height / dpr);
     if (!this.source) return;
 
@@ -136,7 +127,7 @@ export class TableRenderer {
         const x = c * size - view.offsetX + gap;
         const t = rowScale[r - rows.first] * colScale[c - cols.first];
         const shade = Math.round(t * 255);
-        ctx.fillStyle = PALETTE_CSS[shade];
+        ctx.fillStyle = this.paletteCss[shade];
         if (tiles) {
           ctx.beginPath();
           ctx.roundRect(x, y, inner, inner, radius);
@@ -147,7 +138,7 @@ export class TableRenderer {
 
         if (r === c) {
           // The diagonal of squares p × p, which the table mirrors across.
-          ctx.strokeStyle = THEME.accent;
+          ctx.strokeStyle = this.theme.accent;
           ctx.lineWidth = tiles ? 1.5 : 1;
           ctx.beginPath();
           ctx.roundRect(x + 0.75, y + 0.75, inner - 1.5, inner - 1.5, radius);
@@ -163,7 +154,7 @@ export class TableRenderer {
               ctx.font = `500 ${fontSize}px ${MONO}`;
               currentFont = fontSize;
             }
-            ctx.fillStyle = t >= DARK_TEXT_FROM ? THEME.darkInk : THEME.lightInk;
+            ctx.fillStyle = t >= this.theme.darkTextFrom ? this.theme.darkInk : this.theme.lightInk;
             const lineHeight = fontSize * 1.3;
             const top = y + inner / 2 - ((fit.lines.length - 1) * lineHeight) / 2 + 0.5;
             fit.lines.forEach((line, k) => ctx.fillText(line, x + inner / 2, top + k * lineHeight));
@@ -177,12 +168,12 @@ export class TableRenderer {
   drawCrosshair(view, { row, col }) {
     const { ctx } = this;
     const size = view.cellSize;
-    ctx.fillStyle = THEME.crosshair;
+    ctx.fillStyle = this.theme.crosshair;
     ctx.fillRect(0, row * size - view.offsetY, view.width, size);
     ctx.fillRect(col * size - view.offsetX, 0, size, view.height);
   }
 
-  /** White ring on the hovered cell; dashed gold ring on its mirror image across the diagonal. */
+  /** A ring on the hovered cell; a dashed ring on its mirror image across the diagonal. */
   drawHoverOutlines(view, { row, col }) {
     const { ctx } = this;
     const size = view.cellSize;
@@ -193,12 +184,12 @@ export class TableRenderer {
     };
     ctx.lineWidth = 2;
     if (row !== col) {
-      ctx.strokeStyle = THEME.accent;
+      ctx.strokeStyle = this.theme.accent;
       ctx.setLineDash([4, 3]);
       ring(col, row);
       ctx.setLineDash([]);
     }
-    ctx.strokeStyle = THEME.hovered;
+    ctx.strokeStyle = this.theme.hovered;
     ring(row, col);
     ctx.lineWidth = 1;
   }
@@ -241,7 +232,8 @@ export class TableRenderer {
     const hoverX = hover ? pixelOf(hover.col, view.offsetX) : -1;
     const hoverY = hover ? pixelOf(hover.row, view.offsetY) : -1;
     const diagonalTolerance = 0.5 / (view.cellSize * dpr);
-    const [accentR, accentG, accentB] = [232, 176, 75];
+    const palette = this.palette;
+    const [accentR, accentG, accentB] = hexToRgb(this.theme.accent);
 
     for (let y = 0; y < height; y++) {
       const r = rowOf[y];
@@ -257,10 +249,10 @@ export class TableRenderer {
           data[p + 2] = accentB;
         } else {
           const i = Math.round(rowScale[y] * colScale[x] * 255) * 3;
-          const lift = rowLit || Math.abs(x - hoverX) <= dpr / 2 ? 70 : 0;
-          data[p] = PALETTE[i] + lift;
-          data[p + 1] = PALETTE[i + 1] + lift;
-          data[p + 2] = PALETTE[i + 2] + lift;
+          const lift = rowLit || Math.abs(x - hoverX) <= dpr / 2 ? this.theme.lift : 0;
+          data[p] = palette[i] + lift;
+          data[p + 1] = palette[i + 1] + lift;
+          data[p + 2] = palette[i + 2] + lift;
         }
         data[p + 3] = 255;
       }
@@ -281,10 +273,10 @@ export class TableRenderer {
     const colCentre = (c) => hw + c * size - view.offsetX + size / 2;
     const rowCentre = (r) => hh + r * size - view.offsetY + size / 2;
 
-    ctx.fillStyle = THEME.panel;
+    ctx.fillStyle = this.theme.panel;
     ctx.fillRect(0, 0, hw + view.width, hh);
     ctx.fillRect(0, 0, hw, hh + view.height);
-    ctx.fillStyle = THEME.divider;
+    ctx.fillStyle = this.theme.divider;
     ctx.fillRect(0, hh - 1, hw + view.width, 1);
     ctx.fillRect(hw - 1, 0, 1, hh + view.height);
 
@@ -300,21 +292,21 @@ export class TableRenderer {
       ctx.restore();
     };
 
-    /** The hovered prime as a gold pill on top of the regular labels. */
+    /** The hovered prime as a pill on top of the regular labels. */
     const pill = (text, cx, cy, align) => {
       const width = ctx.measureText(text).width + 14;
       const left = align === 'right' ? hw - 8 - width : cx - width / 2;
-      ctx.fillStyle = THEME.accent;
+      ctx.fillStyle = this.theme.accent;
       ctx.beginPath();
       ctx.roundRect(left, cy - 10, width, 20, 6);
       ctx.fill();
-      ctx.fillStyle = THEME.accentInk;
+      ctx.fillStyle = this.theme.accentInk;
       ctx.fillText(text, align === 'right' ? hw - 15 : cx, cy + 0.5);
     };
 
     inStrip(hw, 0, view.width, hh - 1, () => {
       ctx.textAlign = 'center';
-      ctx.fillStyle = THEME.headerText;
+      ctx.fillStyle = this.theme.headerText;
       for (let c = Math.ceil(cols.first / colStep) * colStep; c <= cols.last; c += colStep) {
         ctx.fillText(this.label(c), colCentre(c), hh / 2);
       }
@@ -323,7 +315,7 @@ export class TableRenderer {
 
     inStrip(0, hh, hw - 1, view.height, () => {
       ctx.textAlign = 'right';
-      ctx.fillStyle = THEME.headerText;
+      ctx.fillStyle = this.theme.headerText;
       for (let r = Math.ceil(rows.first / rowStep) * rowStep; r <= rows.last; r += rowStep) {
         ctx.fillText(this.label(r), hw - 14, rowCentre(r));
       }
@@ -334,9 +326,9 @@ export class TableRenderer {
     });
 
     // Corner: a multiplication sign.
-    ctx.fillStyle = THEME.panel;
+    ctx.fillStyle = this.theme.panel;
     ctx.fillRect(0, 0, hw - 1, hh - 1);
-    ctx.strokeStyle = THEME.accent;
+    ctx.strokeStyle = this.theme.accent;
     ctx.lineWidth = 1.75;
     ctx.lineCap = 'round';
     const cx = hw / 2;
@@ -349,4 +341,9 @@ export class TableRenderer {
     ctx.stroke();
     ctx.lineWidth = 1;
   }
+}
+
+/** '#1d4ed8' → [29, 78, 216] */
+function hexToRgb(hex) {
+  return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 }

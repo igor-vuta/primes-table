@@ -125,16 +125,22 @@ describe('colorScale', () => {
 });
 
 describe('colorAt', () => {
-  it('runs from slate to gold through the stops', () => {
-    assert.deepEqual(colorAt(0), [32, 38, 52]);
-    assert.deepEqual(colorAt(1 / 3), [46, 93, 104]);
-    assert.deepEqual(colorAt(1), [232, 176, 75]);
+  const gradient = [
+    [0, 0, 0],
+    [30, 60, 90],
+    [255, 255, 255],
+  ];
+
+  it('hits each stop exactly', () => {
+    assert.deepEqual(colorAt(0, gradient), [0, 0, 0]);
+    assert.deepEqual(colorAt(0.5, gradient), [30, 60, 90]);
+    assert.deepEqual(colorAt(1, gradient), [255, 255, 255]);
   });
 
   it('blends between stops and clamps outside 0–1', () => {
-    assert.deepEqual(colorAt(1 / 6), [39, 66, 78]);
-    assert.deepEqual(colorAt(-3), colorAt(0));
-    assert.deepEqual(colorAt(7), colorAt(1));
+    assert.deepEqual(colorAt(0.25, gradient), [15, 30, 45]);
+    assert.deepEqual(colorAt(-3, gradient), colorAt(0, gradient));
+    assert.deepEqual(colorAt(7, gradient), colorAt(1, gradient));
   });
 });
 

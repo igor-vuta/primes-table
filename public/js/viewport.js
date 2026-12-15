@@ -89,27 +89,18 @@ export function colorScale(value, maxValue) {
   return Math.sqrt(Math.min(Math.max(value / maxValue, 0), 1));
 }
 
-/** Heat-map stops (see DESIGN.md): slate, deep teal, sage, accent gold. */
-const GRADIENT = [
-  [32, 38, 52],
-  [46, 93, 104],
-  [92, 143, 122],
-  [232, 176, 75],
-];
-
 /**
- * Colour at position t (0–1) on the heat-map gradient.
- * @returns {[number, number, number]} RGB, 0–255
+ * Colour at position t (0–1) on a gradient of RGB stops (see theme.js).
+ * @param {number} t
+ * @param {number[][]} gradient
+ * @returns {number[]} RGB, 0–255
  */
-export function colorAt(t) {
-  const scaled = Math.min(Math.max(t, 0), 1) * (GRADIENT.length - 1);
-  const i = Math.min(Math.floor(scaled), GRADIENT.length - 2);
+export function colorAt(t, gradient) {
+  const scaled = Math.min(Math.max(t, 0), 1) * (gradient.length - 1);
+  const i = Math.min(Math.floor(scaled), gradient.length - 2);
   const local = scaled - i;
-  return GRADIENT[i].map((from, channel) => Math.round(from + (GRADIENT[i + 1][channel] - from) * local));
+  return gradient[i].map((from, channel) => Math.round(from + (gradient[i + 1][channel] - from) * local));
 }
-
-/** Text on the bright end of the scale switches to dark ink to keep contrast. */
-export const DARK_TEXT_FROM = 0.78;
 
 const compactFormat = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 // One shared formatter: calling toLocaleString() per cell builds a new one each time, which is slow.

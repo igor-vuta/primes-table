@@ -1,4 +1,5 @@
 import { TableRenderer } from './renderer.js';
+import { onThemeChange } from './theme.js';
 import { cellAt, clampView, exactProduct, compactNumber, fitCellSize, panBy, visibleRange, zoomAt } from './viewport.js';
 import { ListedPrimes, PositionalPrimes } from './primeSource.js';
 import { detectBackend } from './backends.js';
@@ -41,7 +42,6 @@ let listPending = false;
 for (const n of PRESETS) {
   const chip = document.createElement('button');
   chip.type = 'button';
-  chip.className = 'chip';
   chip.textContent = shortN(n);
   chip.title = `N = ${fmt(n)}`;
   chip.addEventListener('click', () => {
@@ -124,20 +124,8 @@ function showPositional(n, backend) {
 
 function setStatus(text, backend) {
   statusBox.classList.remove('error');
-  statusText.replaceChildren(text, ' · computed on ', backendBadge(backend));
-}
-
-function backendBadge(backend) {
-  const badge = document.createElement('span');
-  badge.className = 'badge';
-  const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  icon.setAttribute('class', 'icon');
-  icon.setAttribute('aria-hidden', 'true');
-  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-  use.setAttribute('href', backend.name.startsWith('Node') ? '#i-server' : '#i-cpu');
-  icon.append(use);
-  badge.append(icon, backend.name);
-  return badge;
+  const where = backend.name.startsWith('Node') ? 'on the Node.js server' : 'in your browser';
+  statusText.textContent = `${text} · computed ${where}`;
 }
 
 function startTable(newSource) {
@@ -366,15 +354,14 @@ $('#jump').addEventListener('submit', (event) => {
 
 $('#zoom-in').addEventListener('click', () => zoomBy(ZOOM_STEP));
 $('#zoom-out').addEventListener('click', () => zoomBy(1 / ZOOM_STEP));
-$('#zoom-home').addEventListener('click', goHome);
 $('#zoom-fit').addEventListener('click', fitAll);
 
 /** Footer readout for the hovered cell: positions, primes and the exact product. */
 function describeHover() {
   if (!hover || !source) {
     infoText.textContent = source
-      ? 'Hover a cell to see its product · swipe or drag to move · pinch or ⌘/Ctrl + scroll to zoom'
-      : 'Enter N and press Generate';
+      ? 'Hover a cell for its product · swipe to move · pinch to zoom'
+      : 'Enter N and press Show';
     return;
   }
   const { row, col } = hover;
@@ -391,9 +378,15 @@ function describeHover() {
   const right = `${prime(b, col)}${position(col)}`;
   infoText.textContent =
     row === col
-      ? `${left} squared = ${product} · on the diagonal`
-      : `${left} × ${right} = ${product} · mirror cell outlined in gold`;
+      ? `${left}² = ${product}`
+      : `${left} × ${right} = ${product}`;
 }
+
+// Light or dark follows the system, also when it switches while the page is open.
+onThemeChange((theme) => {
+  renderer.setTheme(theme);
+  requestDraw();
+});
 
 // --- Shareable links: ?n=1T&mode=first&algorithm=sieve&goto=1T --------------
 
