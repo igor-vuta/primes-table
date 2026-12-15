@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Primes Table</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <script type="module" src="/js/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <h1>Primes <span>×</span> Table</h1>
+      <form id="controls">
+        <label>
+          N
+          <input id="n" name="n" type="number" min="1" max="1000000" step="1" value="10" required />
+        </label>
+        <label>
+          Primes
+          <select name="mode">
+            <option value="first" selected>First N</option>
+            <option value="random">Random N (distinct, up to 10M)</option>
+          </select>
+        </label>
+        <label>
+          Algorithm
+          <select name="algorithm">
+            <option value="sieve" selected>Sieve of Eratosthenes</option>
+            <option value="trialDivision">Trial division</option>
+          </select>
+        </label>
+        <button type="submit">Generate</button>
+      </form>
+    </header>
+
+    <div class="bar">
+      <p id="status" role="status" aria-live="polite"></p>
+      <div class="zoom" role="group" aria-label="Zoom">
+        <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
+        <button id="zoom-fit" type="button">Fit</button>
+        <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
+      </div>
+    </div>
+
+    <main id="stage">
+      <canvas
+        id="table"
+        tabindex="0"
+        aria-label="Prime multiplication table. Scroll to zoom, drag or use arrow keys to move, plus and minus keys to zoom."
+      ></canvas>
+    </main>
+
+    <footer id="info">Enter N and press Generate</footer>
+  </body>
+</html>

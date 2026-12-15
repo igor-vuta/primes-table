@@ -73,22 +73,29 @@ export function panBy(view, dx, dy) {
 }
 
 /**
- * Colour for a cell value, on a log scale between the smallest (4 = 2 x 2)
- * and largest product, so small and huge values are both distinguishable.
- * Runs from deep navy through teal to warm amber.
+ * Where a cell value sits on the colour scale, from 0 to 1.
  *
- * @returns {[number, number, number]} RGB, 0–255
+ * Uses a square-root scale: sqrt(a * b / max). A linear scale would paint
+ * almost everything dark, a log scale almost everything bright; the square
+ * root spreads the values out and shows the table's curved bands of equal
+ * products (hyperbolas a * b = constant).
  */
+export function colorScale(value, maxValue) {
+  return Math.sqrt(Math.min(Math.max(value / maxValue, 0), 1));
+}
+
 const GRADIENT = [
   [24, 33, 74],
   [27, 128, 140],
   [242, 181, 68],
 ];
 
-export function colorFor(value, maxValue) {
-  const span = Math.log(maxValue) - Math.log(4);
-  const t = span > 0 ? Math.min(Math.max((Math.log(value) - Math.log(4)) / span, 0), 1) : 0;
-  const scaled = t * (GRADIENT.length - 1);
+/**
+ * Colour at position t (0–1) on the gradient: deep navy, teal, warm amber.
+ * @returns {[number, number, number]} RGB, 0–255
+ */
+export function colorAt(t) {
+  const scaled = Math.min(Math.max(t, 0), 1) * (GRADIENT.length - 1);
   const i = Math.min(Math.floor(scaled), GRADIENT.length - 2);
   const local = scaled - i;
   return GRADIENT[i].map((from, channel) => Math.round(from + (GRADIENT[i + 1][channel] - from) * local));

@@ -4,7 +4,8 @@ import {
   MAX_CELL_SIZE,
   cellAt,
   clampView,
-  colorFor,
+  colorAt,
+  colorScale,
   fitCellSize,
   formatCell,
   panBy,
@@ -101,19 +102,29 @@ describe('panBy', () => {
   });
 });
 
-describe('colorFor', () => {
-  it('runs from navy at the smallest value to amber at the largest', () => {
-    assert.deepEqual(colorFor(4, 10_000), [24, 33, 74]);
-    assert.deepEqual(colorFor(10_000, 10_000), [242, 181, 68]);
+describe('colorScale', () => {
+  it('maps the largest value to 1 on a square-root scale', () => {
+    assert.equal(colorScale(841, 841), 1);
+    assert.equal(colorScale(2500, 10_000), 0.5);
   });
 
-  it('is teal in the middle of the log scale', () => {
-    assert.deepEqual(colorFor(200, 10_000), [27, 128, 140]);
+  it('clamps out-of-range values', () => {
+    assert.equal(colorScale(1e12, 10_000), 1);
+    assert.equal(colorScale(-1, 10_000), 0);
+  });
+});
+
+describe('colorAt', () => {
+  it('runs from navy through teal to amber', () => {
+    assert.deepEqual(colorAt(0), [24, 33, 74]);
+    assert.deepEqual(colorAt(0.5), [27, 128, 140]);
+    assert.deepEqual(colorAt(1), [242, 181, 68]);
   });
 
-  it('handles a single-cell table and clamps out-of-range values', () => {
-    assert.deepEqual(colorFor(4, 4), [24, 33, 74]);
-    assert.deepEqual(colorFor(1e12, 10_000), [242, 181, 68]);
+  it('blends between stops and clamps outside 0–1', () => {
+    assert.deepEqual(colorAt(0.25), [26, 81, 107]);
+    assert.deepEqual(colorAt(-3), colorAt(0));
+    assert.deepEqual(colorAt(7), colorAt(1));
   });
 });
 
