@@ -39,6 +39,7 @@ export function parseOptions(params) {
 
 /**
  * For primes by position, used by huge tables: ?start=1000000000&count=256
+ * plus optionally &knownPosition=999999744&knownPrime=22801757563 as a shortcut.
  * @param {URLSearchParams} params
  */
 export function parseRangeOptions(params) {
@@ -49,5 +50,16 @@ export function parseRangeOptions(params) {
   if (start.value + count.value - 1 > MAX_TABLE_N) {
     return { error: `start + count - 1 must be at most ${MAX_TABLE_N.toLocaleString('en-US')}` };
   }
-  return { options: { start: start.value, count: count.value } };
+
+  // Optional shortcut: a prime known to sit at a position before start (see primesFromPosition).
+  if (!params.has('knownPosition') && !params.has('knownPrime')) {
+    return { options: { start: start.value, count: count.value } };
+  }
+  const position = parseWholeNumber(params, 'knownPosition', 'knownPosition', 1, start.value - 1);
+  if (position.error) return position;
+  const prime = parseWholeNumber(params, 'knownPrime', 'knownPrime', 2, Number.MAX_SAFE_INTEGER);
+  if (prime.error) return prime;
+  return {
+    options: { start: start.value, count: count.value, known: { position: position.value, prime: prime.value } },
+  };
 }

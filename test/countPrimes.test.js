@@ -95,6 +95,19 @@ describe('primesFromPosition', () => {
     assert.deepEqual(primesInRange(window[0], window[2]), window);
   });
 
+  it('gives the same primes when sieving forward from a known prime', () => {
+    const known = { position: 49_999_000, prime: primesFromPosition(49_999_000, 1)[0] };
+    assert.deepEqual(primesFromPosition(50_000_000, 50, known), primesFromPosition(50_000_000, 50));
+  });
+
+  it('ignores a known prime that is after start or too far before it', () => {
+    // Deliberately bogus primes: if these hints were used, the result would be wrong.
+    const tooFar = { position: 2_000_001, prime: 4 };
+    assert.deepEqual(primesFromPosition(5_000_000, 3, tooFar), primesFromPosition(5_000_000, 3));
+    const after = { position: 6_000_000, prime: 4 };
+    assert.deepEqual(primesFromPosition(5_000_000, 3, after), primesFromPosition(5_000_000, 3));
+  });
+
   it('rejects invalid positions and counts', () => {
     assert.throws(() => primesFromPosition(0, 1), RangeError);
     assert.throws(() => primesFromPosition(1, 0), RangeError);

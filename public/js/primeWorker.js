@@ -4,14 +4,14 @@
  * same modules the server uses, from src/primes (served at ../primes/).
  *
  * Messages in:  { id, kind: 'list', options: { n, mode, algorithm } }
- *               { id, kind: 'range', options: { start, count } }
+ *               { id, kind: 'range', options: { start, count, known? } }
  * Messages out: { id, result: { ...options, elapsedMs, primes } } or { id, error }
  */
 import { generatePrimes, primesFromPosition } from '../primes/index.js';
 
 const handlers = {
   list: (options) => generatePrimes(options),
-  range: ({ start, count }) => primesFromPosition(start, count),
+  range: ({ start, count, known }) => primesFromPosition(start, count, known),
 };
 
 self.addEventListener('message', ({ data: { id, kind, options } }) => {

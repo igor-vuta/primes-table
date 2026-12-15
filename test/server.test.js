@@ -55,6 +55,15 @@ describe('parseRangeOptions', () => {
     assert.match(parse(`start=${MAX_TABLE_N}&count=2`).error, /start \+ count - 1/);
     assert.ok(parse(`start=${MAX_TABLE_N}&count=1`).options);
   });
+
+  it('accepts an optional known prime before start', () => {
+    assert.deepEqual(parse('start=300&count=2&knownPosition=256&knownPrime=1619'), {
+      options: { start: 300, count: 2, known: { position: 256, prime: 1619 } },
+    });
+    assert.match(parse('start=300&count=2&knownPosition=300&knownPrime=1619').error, /knownPosition must be at most 299/);
+    assert.match(parse('start=300&count=2&knownPosition=256').error, /knownPrime must be a whole number/);
+    assert.match(parse('start=300&count=2&knownPrime=1619').error, /knownPosition must be a whole number/);
+  });
 });
 
 describe('web server', () => {

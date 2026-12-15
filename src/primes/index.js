@@ -38,4 +38,4 @@ export function generatePrimes({ n, mode = 'first', algorithm = 'sieve', random 
 }
 
 // Lookup by position, for tables too large to list.
-export { estimateNthPrime, nthPrime, primesFromPosition } from './nthPrime.js';
+export { estimateNthPrime, nthPrime, primesFromPosition, MAX_HINT_DISTANCE } from './nthPrime.js';

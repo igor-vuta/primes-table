@@ -48,8 +48,8 @@ export function createApp({ publicDir = PUBLIC_DIR, primesDir = PRIMES_DIR } = {
       return handleJson(res, parseOptions(url.searchParams), generatePrimes);
     }
     if (url.pathname === '/api/primes/range') {
-      return handleJson(res, parseRangeOptions(url.searchParams), ({ start, count }) =>
-        primesFromPosition(start, count),
+      return handleJson(res, parseRangeOptions(url.searchParams), ({ start, count, known }) =>
+        primesFromPosition(start, count, known),
       );
     }
     if (url.pathname.startsWith('/primes/')) {

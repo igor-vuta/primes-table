@@ -38,14 +38,17 @@ export class ListedPrimes {
 
 export const BLOCK_SIZE = 256;
 const MAX_CACHED_BLOCKS = 2048;
-const MAX_PENDING_BLOCKS = 24;
+const MAX_PENDING_BLOCKS = 48;
+/** One request covers at most this many adjacent blocks (the API allows 4096 primes). */
+const MAX_RUN_BLOCKS = 16;
 
 export class PositionalPrimes {
   /**
    * @param {object} options
    * @param {number} options.n table size
-   * @param {(start: number, count: number) => Promise<number[]>} options.fetchRange
-   *        primes at 1-based positions start .. start + count - 1
+   * @param {(start: number, count: number, known?: {position: number, prime: number}) => Promise<number[]>} options.fetchRange
+   *        primes at 1-based positions start .. start + count - 1; `known` is a prime
+   *        shortly before start, which lets the backend skip the expensive counting step
    * @param {(position: number) => number} options.estimate approximate nth prime
    * @param {() => void} [options.onLoad] called whenever new primes arrive
    */
@@ -74,32 +77,51 @@ export class PositionalPrimes {
   }
 
   /**
-   * Starts loading the blocks that cover indices first..last, nearest first,
-   * skipping ones already loaded or on their way.
+   * Starts loading the blocks that cover indices first..last. Adjacent missing
+   * blocks are fetched together in one request (one counting step instead of
+   * many), and each request passes the last prime of the block before it, when
+   * that is loaded, so the backend can sieve forward instead of counting.
    */
   request(first, last) {
     first = Math.max(0, first);
     last = Math.min(this.n - 1, last);
+    let run = null;
+    const flush = () => {
+      if (run) this.loadRun(run.from, run.to);
+      run = null;
+    };
     for (let b = Math.floor(first / BLOCK_SIZE); b <= Math.floor(last / BLOCK_SIZE); b++) {
-      if (this.pending.size >= MAX_PENDING_BLOCKS) return;
-      if (this.blocks.has(b) || this.pending.has(b)) continue;
-      this.loadBlock(b);
+      const missing = !this.blocks.has(b) && !this.pending.has(b);
+      if (!missing) {
+        flush();
+      } else if (run && run.to - run.from + 1 < MAX_RUN_BLOCKS) {
+        run.to = b;
+      } else {
+        flush();
+        if (this.pending.size >= MAX_PENDING_BLOCKS) return;
+        run = { from: b, to: b };
+      }
     }
+    flush();
   }
 
-  async loadBlock(b) {
-    this.pending.add(b);
-    const start = b * BLOCK_SIZE + 1;
-    const count = Math.min(BLOCK_SIZE, this.n - b * BLOCK_SIZE);
+  async loadRun(from, to) {
+    for (let b = from; b <= to; b++) this.pending.add(b);
+    const start = from * BLOCK_SIZE + 1;
+    const count = Math.min((to - from + 1) * BLOCK_SIZE, this.n - from * BLOCK_SIZE);
+    const before = this.blocks.get(from - 1);
+    const known = before && { position: from * BLOCK_SIZE, prime: before.at(-1) };
     try {
-      const primes = await this.fetchRange(start, count);
-      this.blocks.set(b, primes);
-      if (b * BLOCK_SIZE + count === this.n) this.largest = primes.at(-1);
+      const primes = await this.fetchRange(start, count, known);
+      for (let b = from; b <= to; b++) {
+        this.blocks.set(b, primes.slice((b - from) * BLOCK_SIZE, (b - from + 1) * BLOCK_SIZE));
+      }
+      if (start + count - 1 === this.n) this.largest = primes.at(-1);
       this.evictOldBlocks();
     } catch {
-      // Leave the block unloaded; the next request() will try again.
+      // Leave these blocks unloaded; the next request() will try again.
     } finally {
-      this.pending.delete(b);
+      for (let b = from; b <= to; b++) this.pending.delete(b);
     }
     this.onLoad();
   }
@@ -110,14 +132,4 @@ export class PositionalPrimes {
       this.blocks.delete(b);
     }
   }
-}
-
-/**
- * The exact product of two primes as a string with thousands separators.
- * Products above 2^53 lose precision as plain numbers, so those use BigInt.
- */
-export function exactProduct(a, b) {
-  const product = a * b;
-  if (Number.isSafeInteger(product)) return product.toLocaleString('en-US');
-  return (BigInt(a) * BigInt(b)).toLocaleString('en-US');
 }

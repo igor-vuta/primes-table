@@ -1,7 +1,8 @@
 /**
  * Two interchangeable ways to compute primes for the page. Both expose:
  *   list({ n, mode, algorithm }) -> Promise<{ primes, elapsedMs, ... }>
- *   range(start, count)          -> Promise<{ primes, elapsedMs, ... }>
+ *   range(start, count, known?)  -> Promise<{ primes, elapsedMs, ... }>
+ *     (known = { position, prime }: a prime before start, so no counting is needed)
  *
  * - The Node API, when the page is served by `npm start`.
  * - A Web Worker running the same code in the browser, when the page is
@@ -19,7 +20,12 @@ export function createApiBackend() {
   return {
     name: 'Node.js server',
     list: (options) => get('api/primes', options),
-    range: (start, count) => get('api/primes/range', { start, count }),
+    range: (start, count, known) =>
+      get('api/primes/range', {
+        start,
+        count,
+        ...(known && { knownPosition: known.position, knownPrime: known.prime }),
+      }),
   };
 }
 
@@ -46,7 +52,7 @@ export function createWorkerBackend() {
   return {
     name: 'your browser (Web Worker)',
     list: (options) => call('list', options),
-    range: (start, count) => call('range', { start, count }),
+    range: (start, count, known) => call('range', { start, count, known }),
   };
 }
 
