@@ -96,7 +96,7 @@ export class TableRenderer {
     const cols = visibleRange(view.offsetX, view.cellSize, view.width, view.n);
 
     if (view.cellSize < PIXEL_MODE_BELOW) {
-      this.drawPixels(view, hover, dpr);
+      this.drawPixels(view, hover);
     } else {
       ctx.save();
       ctx.translate(this.headerWidth, this.headerHeight);
@@ -121,7 +121,7 @@ export class TableRenderer {
     const radius = tiles ? Math.min(6, size * 0.14) : 0;
     const inner = size - 2 * gap;
     const showNumbers = size >= NUMBERS_FROM;
-    const maxFont = Math.min(15, Math.max(10, size * 0.3));
+    const maxFont = Math.min(22, Math.max(10, size * 0.24));
     let currentFont = 0;
     const rowScale = this.scales(rows.first, rows.last);
     const colScale = this.scales(cols.first, cols.last);
@@ -203,21 +203,31 @@ export class TableRenderer {
     ctx.lineWidth = 1;
   }
 
-  /** Zoomed out: colour every screen pixel by the cell under it (a heat map). */
-  drawPixels(view, hover, dpr) {
+  /**
+   * Zoomed out: colour every pixel by the cell under it (a heat map).
+   * Drawn at CSS-pixel resolution and scaled up: on a Retina screen that is
+   * 4x fewer pixels to compute per frame, and a heat map loses nothing by it.
+   */
+  drawPixels(view, hover) {
     const { ctx } = this;
-    const width = Math.round(view.width * dpr);
-    const height = Math.round(view.height * dpr);
+    const dpr = 1;
+    const width = Math.round(view.width);
+    const height = Math.round(view.height);
     if (width <= 0 || height <= 0) return;
 
-    const image = ctx.createImageData(width, height);
+    if (this.image?.width !== width || this.image?.height !== height) {
+      this.image = new ImageData(width, height);
+      this.buffer = new OffscreenCanvas(width, height);
+    }
+    const image = this.image;
     const data = image.data;
+    data.fill(0); // transparent where the (centred) table doesn't reach
 
-    // Which cell each pixel column / row falls in (-1 past the end of the table).
+    // Which cell each pixel column / row falls in (-1 outside the table).
     // Float64Array, not Int32Array: indices go up to a trillion.
     const cellIndex = (pixel, offset) => {
       const index = Math.floor((pixel / dpr + offset) / view.cellSize);
-      return index < view.n ? index : -1;
+      return index >= 0 && index < view.n ? index : -1;
     };
     const colOf = Float64Array.from({ length: width }, (_, x) => cellIndex(x, view.offsetX));
     const rowOf = Float64Array.from({ length: height }, (_, y) => cellIndex(y, view.offsetY));
@@ -235,11 +245,11 @@ export class TableRenderer {
 
     for (let y = 0; y < height; y++) {
       const r = rowOf[y];
-      if (r < 0) break;
+      if (r < 0) continue;
       const rowLit = Math.abs(y - hoverY) <= dpr / 2;
       for (let x = 0; x < width; x++) {
         const c = colOf[x];
-        if (c < 0) break;
+        if (c < 0) continue;
         const p = (y * width + x) * 4;
         if (Math.abs(r - c) <= diagonalTolerance) {
           data[p] = accentR;
@@ -255,7 +265,9 @@ export class TableRenderer {
         data[p + 3] = 255;
       }
     }
-    ctx.putImageData(image, Math.round(this.headerWidth * dpr), Math.round(this.headerHeight * dpr));
+    this.buffer.getContext('2d').putImageData(image, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(this.buffer, this.headerWidth, this.headerHeight, width, height);
   }
 
   /** Sticky header row and column with the primes; thinned out when zoomed out. */

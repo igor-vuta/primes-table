@@ -17,11 +17,16 @@ export function fitCellSize(n, width, height) {
   return Math.min(width / n, height / n, MAX_CELL_SIZE);
 }
 
-/** Keeps the scroll offsets inside the table so you can't drag it off screen. */
+/**
+ * Keeps the scroll offsets inside the table so you can't drag it off screen.
+ * When the table is narrower (or shorter) than the screen it is centred,
+ * which makes that offset negative.
+ */
 export function clampView(view) {
   const cellSize = Math.min(Math.max(view.cellSize, fitCellSize(view.n, view.width, view.height)), MAX_CELL_SIZE);
   const total = view.n * cellSize;
-  const clamp = (offset, length) => Math.min(Math.max(offset, 0), Math.max(total - length, 0));
+  const clamp = (offset, length) =>
+    total <= length ? (total - length) / 2 : Math.min(Math.max(offset, 0), total - length);
   return {
     ...view,
     cellSize,
@@ -48,7 +53,7 @@ export function cellAt(view, x, y) {
   if (x < 0 || y < 0 || x >= view.width || y >= view.height) return null;
   const col = Math.floor((x + view.offsetX) / view.cellSize);
   const row = Math.floor((y + view.offsetY) / view.cellSize);
-  if (row >= view.n || col >= view.n) return null;
+  if (row < 0 || col < 0 || row >= view.n || col >= view.n) return null;
   return { row, col };
 }
 
@@ -107,6 +112,8 @@ export function colorAt(t) {
 export const DARK_TEXT_FROM = 0.78;
 
 const compactFormat = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+// One shared formatter: calling toLocaleString() per cell builds a new one each time, which is slow.
+const exactFormat = new Intl.NumberFormat('en-US');
 
 /**
  * A number in at most a few characters: 12.3K, 4.5M, 1.1B, 820T, then 6.4e22.
@@ -123,8 +130,8 @@ export function compactNumber(value) {
  */
 export function exactProduct(a, b) {
   const product = a * b;
-  if (Number.isSafeInteger(product)) return product.toLocaleString('en-US');
-  return (BigInt(a) * BigInt(b)).toLocaleString('en-US');
+  if (Number.isSafeInteger(product)) return exactFormat.format(product);
+  return exactFormat.format(BigInt(a) * BigInt(b));
 }
 
 /**
@@ -136,11 +143,23 @@ export function formatCell(a, b, maxChars) {
   return cellTexts(a, b).find((text) => text.length <= maxChars) ?? '';
 }
 
-/** Ways to write a × b, longest and most exact first: 10,967, 11K, 1e4. */
+const textCache = new Map();
+const TEXT_CACHE_SIZE = 4096;
+
+/**
+ * Ways to write a × b, longest and most exact first: 10,967, 11K, 1e4.
+ * Cached, because the same cells are redrawn on every frame while you pan or zoom.
+ */
 export function cellTexts(a, b) {
-  const value = a * b;
-  const texts = [exactProduct(a, b), compactNumber(value), value.toExponential(0).replace('e+', 'e')];
-  return [...new Set(texts)];
+  const key = a < b ? `${a}*${b}` : `${b}*${a}`;
+  let texts = textCache.get(key);
+  if (!texts) {
+    const value = a * b;
+    texts = [...new Set([exactProduct(a, b), compactNumber(value), value.toExponential(0).replace('e+', 'e')])];
+    if (textCache.size >= TEXT_CACHE_SIZE) textCache.clear();
+    textCache.set(key, texts);
+  }
+  return texts;
 }
 
 /**

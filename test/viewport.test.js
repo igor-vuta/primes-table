@@ -6,6 +6,7 @@ import {
   clampView,
   colorAt,
   colorScale,
+  cellTexts,
   compactNumber,
   fitCellText,
   splitAtCommas,
@@ -37,9 +38,11 @@ describe('clampView', () => {
     assert.equal(view.offsetY, 100 * 20 - 300);
   });
 
-  it('pins offsets to 0 when the whole table fits', () => {
+  it('centres a table that is smaller than the screen, whatever the offsets were', () => {
+    // 5 cells can't be smaller than 60 px here (300 px high / 5), so the table is 300 x 300 on a 400 x 300 body.
     const view = clampView({ ...baseView, n: 5, offsetX: 30, offsetY: 30 });
-    assert.equal(view.offsetX, 0);
+    assert.equal(view.cellSize, 60);
+    assert.equal(view.offsetX, -50); // 50 px of margin on each side
     assert.equal(view.offsetY, 0);
   });
 
@@ -79,6 +82,9 @@ describe('cellAt', () => {
     assert.equal(cellAt(baseView, -1, 5), null);
     assert.equal(cellAt(baseView, 5, 300), null);
     assert.equal(cellAt({ ...baseView, n: 3 }, 100, 5), null);
+    // In the margin left of a centred table.
+    assert.equal(cellAt({ ...baseView, n: 3, offsetX: -50 }, 10, 5), null);
+    assert.deepEqual(cellAt({ ...baseView, n: 3, offsetX: -50 }, 55, 5), { row: 0, col: 0 });
   });
 });
 
@@ -160,6 +166,16 @@ describe('splitAtCommas', () => {
 
   it('gives up when there are fewer groups than lines', () => {
     assert.equal(splitAtCommas('25', 2), null);
+  });
+});
+
+describe('cellTexts', () => {
+  it('lists the exact product first, then shorter forms', () => {
+    assert.deepEqual(cellTexts(104_723, 104_729), ['10,967,535,067', '11B', '1e10']);
+  });
+
+  it('gives the same answer for a × b and b × a, from the cache', () => {
+    assert.equal(cellTexts(7, 11), cellTexts(11, 7));
   });
 });
 
