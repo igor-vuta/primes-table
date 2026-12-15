@@ -1,4 +1,4 @@
-import { colorAt, compactNumber, fitCellText, visibleRange } from './viewport.js';
+import { cellWidth, colorAt, compactNumber, fitCellText, visibleRange } from './viewport.js';
 import { currentTheme } from './theme.js';
 
 /**
@@ -16,7 +16,7 @@ const PIXEL_MODE_BELOW = 3;
 const TILES_FROM = 12;
 const NUMBERS_FROM = 22;
 const ROW_LABEL_SPACING = 26;
-const LABEL_GAP = 18;
+const LABEL_GAP = 12;
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 
 export class TableRenderer {
@@ -27,7 +27,7 @@ export class TableRenderer {
     this.source = null;
     this.labelWidth = 0;
     this.headerWidth = 56;
-    this.headerHeight = 34;
+    this.headerHeight = 38;
     this.setTheme(currentTheme());
   }
 
@@ -46,7 +46,7 @@ export class TableRenderer {
   /** Sets the prime source and sizes the row header to fit the largest label. */
   setSource(source) {
     this.source = source;
-    this.ctx.font = `500 12px ${MONO}`;
+    this.ctx.font = `500 13px ${MONO}`;
     // Size for the exact form of the largest prime, even while only its estimate is known.
     const widest = Math.round(source.approx(source.n - 1) * 1.001).toLocaleString('en-US');
     this.labelWidth = this.ctx.measureText(widest).width;
@@ -84,7 +84,7 @@ export class TableRenderer {
     if (!this.source) return;
 
     const rows = visibleRange(view.offsetY, view.cellSize, view.height, view.n);
-    const cols = visibleRange(view.offsetX, view.cellSize, view.width, view.n);
+    const cols = visibleRange(view.offsetX, cellWidth(view), view.width, view.n);
 
     if (view.cellSize < PIXEL_MODE_BELOW) {
       this.drawPixels(view, hover);
@@ -107,10 +107,12 @@ export class TableRenderer {
   drawCells(view, rows, cols) {
     const { ctx, source } = this;
     const size = view.cellSize;
+    const wide = cellWidth(view);
     const tiles = size >= TILES_FROM;
     const gap = tiles ? Math.min(3, size * 0.06) : 0;
     const radius = tiles ? Math.min(6, size * 0.14) : 0;
     const inner = size - 2 * gap;
+    const innerWide = wide - 2 * gap;
     const showNumbers = size >= NUMBERS_FROM;
     const maxFont = Math.min(22, Math.max(10, size * 0.24));
     let currentFont = 0;
@@ -124,30 +126,30 @@ export class TableRenderer {
       const y = r * size - view.offsetY + gap;
       const rowPrime = source.get(r);
       for (let c = cols.first; c <= cols.last; c++) {
-        const x = c * size - view.offsetX + gap;
+        const x = c * wide - view.offsetX + gap;
         const t = rowScale[r - rows.first] * colScale[c - cols.first];
         const shade = Math.round(t * 255);
         ctx.fillStyle = this.paletteCss[shade];
         if (tiles) {
           ctx.beginPath();
-          ctx.roundRect(x, y, inner, inner, radius);
+          ctx.roundRect(x, y, innerWide, inner, radius);
           ctx.fill();
         } else {
-          ctx.fillRect(x, y, size, size);
+          ctx.fillRect(x, y, wide, size);
         }
 
         if (r === c) {
           // The diagonal of squares p × p, which the table mirrors across.
-          ctx.strokeStyle = this.theme.accent;
+          ctx.strokeStyle = this.theme.diagonal;
           ctx.lineWidth = tiles ? 1.5 : 1;
           ctx.beginPath();
-          ctx.roundRect(x + 0.75, y + 0.75, inner - 1.5, inner - 1.5, radius);
+          ctx.roundRect(x + 0.75, y + 0.75, innerWide - 1.5, inner - 1.5, radius);
           ctx.stroke();
         }
 
         const colPrime = source.get(c);
         if (showNumbers && rowPrime !== undefined && colPrime !== undefined) {
-          const fit = fitCellText(rowPrime, colPrime, inner - 8, maxFont, 9.5, inner - 6);
+          const fit = fitCellText(rowPrime, colPrime, innerWide - 8, maxFont, 9.5, inner - 6);
           if (fit) {
             const fontSize = Math.floor(fit.fontSize * 2) / 2; // half-pixel steps: fewer font switches
             if (fontSize !== currentFont) {
@@ -157,7 +159,7 @@ export class TableRenderer {
             ctx.fillStyle = t >= this.theme.darkTextFrom ? this.theme.darkInk : this.theme.lightInk;
             const lineHeight = fontSize * 1.3;
             const top = y + inner / 2 - ((fit.lines.length - 1) * lineHeight) / 2 + 0.5;
-            fit.lines.forEach((line, k) => ctx.fillText(line, x + inner / 2, top + k * lineHeight));
+            fit.lines.forEach((line, k) => ctx.fillText(line, x + innerWide / 2, top + k * lineHeight));
           }
         }
       }
@@ -168,18 +170,20 @@ export class TableRenderer {
   drawCrosshair(view, { row, col }) {
     const { ctx } = this;
     const size = view.cellSize;
+    const wide = cellWidth(view);
     ctx.fillStyle = this.theme.crosshair;
     ctx.fillRect(0, row * size - view.offsetY, view.width, size);
-    ctx.fillRect(col * size - view.offsetX, 0, size, view.height);
+    ctx.fillRect(col * wide - view.offsetX, 0, wide, view.height);
   }
 
   /** A ring on the hovered cell; a dashed ring on its mirror image across the diagonal. */
   drawHoverOutlines(view, { row, col }) {
     const { ctx } = this;
     const size = view.cellSize;
+    const wide = cellWidth(view);
     const ring = (r, c) => {
       ctx.beginPath();
-      ctx.roundRect(c * size - view.offsetX + 1, r * size - view.offsetY + 1, size - 2, size - 2, Math.min(7, size * 0.16));
+      ctx.roundRect(c * wide - view.offsetX + 1, r * size - view.offsetY + 1, wide - 2, size - 2, Math.min(7, size * 0.16));
       ctx.stroke();
     };
     ctx.lineWidth = 2;
@@ -216,21 +220,22 @@ export class TableRenderer {
 
     // Which cell each pixel column / row falls in (-1 outside the table).
     // Float64Array, not Int32Array: indices go up to a trillion.
-    const cellIndex = (pixel, offset) => {
-      const index = Math.floor((pixel / dpr + offset) / view.cellSize);
+    const wide = cellWidth(view);
+    const cellIndex = (pixel, offset, size) => {
+      const index = Math.floor((pixel / dpr + offset) / size);
       return index >= 0 && index < view.n ? index : -1;
     };
-    const colOf = Float64Array.from({ length: width }, (_, x) => cellIndex(x, view.offsetX));
-    const rowOf = Float64Array.from({ length: height }, (_, y) => cellIndex(y, view.offsetY));
+    const colOf = Float64Array.from({ length: width }, (_, x) => cellIndex(x, view.offsetX, wide));
+    const rowOf = Float64Array.from({ length: height }, (_, y) => cellIndex(y, view.offsetY, view.cellSize));
     const scaleOf = (index) => (index < 0 ? 0 : Math.sqrt(this.source.approx(index) / this.source.largest));
     const colScale = Float64Array.from(colOf, scaleOf);
     const rowScale = Float64Array.from(rowOf, scaleOf);
 
     // A cell can be far smaller than a pixel here, so the crosshair and diagonal
     // are drawn through the pixels that contain them rather than matched by index.
-    const pixelOf = (index, offset) => Math.floor((index * view.cellSize - offset) * dpr);
-    const hoverX = hover ? pixelOf(hover.col, view.offsetX) : -1;
-    const hoverY = hover ? pixelOf(hover.row, view.offsetY) : -1;
+    const pixelOf = (index, offset, size) => Math.floor((index * size - offset) * dpr);
+    const hoverX = hover ? pixelOf(hover.col, view.offsetX, wide) : -1;
+    const hoverY = hover ? pixelOf(hover.row, view.offsetY, view.cellSize) : -1;
     const diagonalTolerance = 0.5 / (view.cellSize * dpr);
     const palette = this.palette;
     const [accentR, accentG, accentB] = hexToRgb(this.theme.accent);
@@ -266,11 +271,12 @@ export class TableRenderer {
   drawHeaders(view, rows, cols, hover) {
     const { ctx } = this;
     const size = view.cellSize;
+    const wide = cellWidth(view);
     const { headerWidth: hw, headerHeight: hh } = this;
     // Label every k-th prime so labels never overlap, however far you zoom out.
-    const colStep = Math.max(1, Math.ceil((this.labelWidth + LABEL_GAP) / size));
+    const colStep = Math.max(1, Math.ceil((this.labelWidth + LABEL_GAP) / wide));
     const rowStep = Math.max(1, Math.ceil(ROW_LABEL_SPACING / size));
-    const colCentre = (c) => hw + c * size - view.offsetX + size / 2;
+    const colCentre = (c) => hw + c * wide - view.offsetX + wide / 2;
     const rowCentre = (r) => hh + r * size - view.offsetY + size / 2;
 
     ctx.fillStyle = this.theme.panel;
@@ -280,7 +286,7 @@ export class TableRenderer {
     ctx.fillRect(0, hh - 1, hw + view.width, 1);
     ctx.fillRect(hw - 1, 0, 1, hh + view.height);
 
-    ctx.font = `500 12px ${MONO}`;
+    ctx.font = `500 13px ${MONO}`;
     ctx.textBaseline = 'middle';
 
     const inStrip = (x, y, w, h, drawLabels) => {

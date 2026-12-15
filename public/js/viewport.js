@@ -3,19 +3,39 @@
  * No DOM access here, so everything is unit-tested in Node.
  *
  * A "view" describes what part of the N x N body of the table is on screen:
- *   { n, cellSize, offsetX, offsetY, width, height }
+ *   { n, cellSize, aspect, offsetX, offsetY, width, height }
  *   - n:          number of primes (the body is n x n cells)
- *   - cellSize:   size of one cell in CSS pixels (the zoom level)
+ *   - cellSize:   height of one cell in CSS pixels (the zoom level)
+ *   - aspect:     cell width / cell height (1 if left out), so a table can fill a wide screen
  *   - offsetX/Y:  how far the body is scrolled, in pixels, from its top-left corner
  *   - width/height: size of the body area on screen, excluding the header row/column
  */
 
 export const MAX_CELL_SIZE = 240;
 
-/** Smallest cell size: the zoom at which the whole table fits on screen. */
-export function fitCellSize(n, width, height) {
-  return Math.min(width / n, height / n, MAX_CELL_SIZE);
+const MAX_ASPECT = 2.2;
+
+/** Cell shape that makes an n x n table fill a wide body; square cells on a tall one. */
+export function fillAspect(width, height) {
+  return height > 0 ? Math.min(Math.max(width / height, 1), MAX_ASPECT) : 1;
 }
+
+/** Width of one cell in CSS pixels. */
+export const cellWidth = (view) => view.cellSize * (view.aspect ?? 1);
+
+/** Smallest cell size: the zoom at which the whole table fits on screen. */
+export function fitCellSize(n, width, height, aspect = 1) {
+  return Math.min(width / (n * aspect), height / n, MAX_CELL_SIZE);
+}
+
+/** Is the whole table on screen? */
+export function showsWholeTable(view) {
+  const slack = 0.5; // rounding
+  return view.n * cellWidth(view) <= view.width + slack && view.n * view.cellSize <= view.height + slack;
+}
+
+const clampCellSize = (view, cellSize) =>
+  Math.min(Math.max(cellSize, fitCellSize(view.n, view.width, view.height, view.aspect)), MAX_CELL_SIZE);
 
 /**
  * Keeps the scroll offsets inside the table so you can't drag it off screen.
@@ -23,15 +43,14 @@ export function fitCellSize(n, width, height) {
  * which makes that offset negative.
  */
 export function clampView(view) {
-  const cellSize = Math.min(Math.max(view.cellSize, fitCellSize(view.n, view.width, view.height)), MAX_CELL_SIZE);
-  const total = view.n * cellSize;
-  const clamp = (offset, length) =>
+  const cellSize = clampCellSize(view, view.cellSize);
+  const clamp = (offset, total, length) =>
     total <= length ? (total - length) / 2 : Math.min(Math.max(offset, 0), total - length);
   return {
     ...view,
     cellSize,
-    offsetX: clamp(view.offsetX, view.width),
-    offsetY: clamp(view.offsetY, view.height),
+    offsetX: clamp(view.offsetX, view.n * cellWidth({ ...view, cellSize }), view.width),
+    offsetY: clamp(view.offsetY, view.n * cellSize, view.height),
   };
 }
 
@@ -51,7 +70,7 @@ export function visibleRange(offset, cellSize, length, n) {
  */
 export function cellAt(view, x, y) {
   if (x < 0 || y < 0 || x >= view.width || y >= view.height) return null;
-  const col = Math.floor((x + view.offsetX) / view.cellSize);
+  const col = Math.floor((x + view.offsetX) / cellWidth(view));
   const row = Math.floor((y + view.offsetY) / view.cellSize);
   if (row < 0 || col < 0 || row >= view.n || col >= view.n) return null;
   return { row, col };
@@ -62,7 +81,8 @@ export function cellAt(view, x, y) {
  * like zooming a map under the mouse cursor.
  */
 export function zoomAt(view, factor, anchorX, anchorY) {
-  const cellSize = view.cellSize * factor;
+  // Limit the zoom first: at the limit the scale is 1 and nothing moves.
+  const cellSize = clampCellSize(view, view.cellSize * factor);
   const scale = cellSize / view.cellSize;
   return clampView({
     ...view,

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   MAX_CELL_SIZE,
   cellAt,
+  cellWidth,
   clampView,
   colorAt,
   colorScale,
@@ -11,6 +12,8 @@ import {
   fitCellText,
   splitAtCommas,
   exactProduct,
+  fillAspect,
+  showsWholeTable,
   fitCellSize,
   formatCell,
   panBy,
@@ -49,6 +52,33 @@ describe('clampView', () => {
   it('limits zoom between fit-all and the maximum', () => {
     assert.equal(clampView({ ...baseView, cellSize: 0.01 }).cellSize, 3);
     assert.equal(clampView({ ...baseView, cellSize: 1000 }).cellSize, MAX_CELL_SIZE);
+  });
+});
+
+describe('wide cells', () => {
+  it('stretches a small table to fill a wide body, and reads cells back from it', () => {
+    const aspect = fillAspect(900, 500);
+    assert.equal(aspect, 1.8);
+    const view = clampView({ n: 10, width: 900, height: 500, aspect, cellSize: 0, offsetX: 0, offsetY: 0 });
+    assert.equal(view.cellSize, 50);
+    assert.equal(cellWidth(view), 90);
+    assert.deepEqual([view.offsetX, view.offsetY], [0, 0]);
+    assert.deepEqual(cellAt(view, 899, 499), { row: 9, col: 9 });
+    assert.deepEqual(cellAt(view, 95, 45), { row: 0, col: 1 });
+  });
+
+  it('keeps cells square on a tall body and never stretches them too far', () => {
+    assert.equal(fillAspect(300, 600), 1);
+    assert.equal(fillAspect(3000, 100), 2.2);
+    assert.equal(fillAspect(300, 0), 1);
+  });
+});
+
+describe('showsWholeTable', () => {
+  it('is true only when both sides fit', () => {
+    assert.equal(showsWholeTable({ ...baseView, cellSize: 3 }), true);
+    assert.equal(showsWholeTable({ ...baseView, cellSize: 4 }), false);
+    assert.equal(showsWholeTable({ ...baseView, cellSize: 3, aspect: 2 }), false);
   });
 });
 
@@ -95,6 +125,11 @@ describe('zoomAt', () => {
     const zoomed = zoomAt(start, 2, 123, 77);
     assert.equal(zoomed.cellSize, 40);
     assert.deepEqual(cellAt(zoomed, 123, 77), before);
+  });
+
+  it('does not move the table when it is already at the zoom limit', () => {
+    const start = { ...baseView, cellSize: MAX_CELL_SIZE, offsetX: 1000, offsetY: 1000 };
+    assert.deepEqual(zoomAt(start, 1.5, 200, 150), start);
   });
 
   it('respects zoom limits', () => {
