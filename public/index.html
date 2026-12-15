@@ -4,52 +4,178 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Primes Table</title>
-    <link rel="stylesheet" href="/styles.css" />
-    <script type="module" src="/js/app.js"></script>
+    <meta
+      name="description"
+      content="An interactive multiplication table of the first N prime numbers. Zoom from a single cell to a trillion-by-trillion table."
+    />
+    <meta property="og:title" content="Primes Table" />
+    <meta
+      property="og:description"
+      content="Zoom from a single cell to a trillion-by-trillion multiplication table of primes."
+    />
+    <meta name="theme-color" content="#0f1115" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap"
+    />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="js/app.js"></script>
   </head>
   <body>
-    <header>
-      <h1>Primes <span>×</span> Table</h1>
-      <form id="controls">
-        <label>
-          N
-          <input id="n" name="n" type="number" min="1" max="1000000" step="1" value="10" required />
+    <!-- Icon set: 24×24, 1.75px stroke, round caps (see DESIGN.md). -->
+    <svg width="0" height="0" class="sprite" aria-hidden="true">
+      <symbol id="i-logo" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4" /><path d="M3 9h18M9 3v18" /><path d="M13 13l4 4M17 13l-4 4" /></symbol>
+      <symbol id="i-hash" viewBox="0 0 24 24"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18" /></symbol>
+      <symbol id="i-list" viewBox="0 0 24 24"><path d="M10 6h11M10 12h11M10 18h11" /><path d="M4 5.5h1.5v4M4 9.5h3M4 14.5c.5-.7 1.2-1 2-1 .8 0 1.4.6 1.4 1.3 0 1.4-3.4 2.2-3.4 3.7h3.4" /></symbol>
+      <symbol id="i-funnel" viewBox="0 0 24 24"><path d="M3.5 5h17l-6.5 7.5V19l-4 2v-8.5z" /></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.8v14.4a.8.8 0 0 0 1.2.7l11.2-7.2a.8.8 0 0 0 0-1.4L8.2 4.1A.8.8 0 0 0 7 4.8z" /></symbol>
+      <symbol id="i-zoom-in" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5M8 10.5h5M10.5 8v5" /></symbol>
+      <symbol id="i-zoom-out" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5M8 10.5h5" /></symbol>
+      <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V5a1 1 0 0 1 1-1h4M20 9V5a1 1 0 0 0-1-1h-4M4 15v4a1 1 0 0 0 1 1h4M20 15v4a1 1 0 0 1-1 1h-4" /></symbol>
+      <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 4h7v7H4zM4 15h3M15 4v3M14 14l6 6M14 20v-6h6" /></symbol>
+      <symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2" /><rect x="3" y="13" width="18" height="7" rx="2" /><path d="M7 7.5h.01M7 16.5h.01" /></symbol>
+      <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" /><path d="M10 10h4v4h-4zM9.5 2.5V6M14.5 2.5V6M9.5 18v3.5M14.5 18v3.5M2.5 9.5H6M2.5 14.5H6M18 9.5h3.5M18 14.5h3.5" /></symbol>
+      <symbol id="i-cursor" viewBox="0 0 24 24"><path d="M5 3.5 19 10l-6.2 1.9L10.5 18z" /></symbol>
+      <symbol id="i-diagonal" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3" /><path d="m7.5 7.5 9 9" /></symbol>
+      <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2" /><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7.5 14h9" /></symbol>
+      <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3 5 13.5h6L10 21l8-10.5h-6z" /></symbol>
+      <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 7.5V13M12 16.5h.01" /></symbol>
+      <symbol id="i-github" viewBox="0 0 24 24"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21" /></symbol>
+    </svg>
+
+    <a class="skip-link" href="#table">Skip to the table</a>
+
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="Primes Table, reload">
+        <svg class="icon brand-mark" aria-hidden="true"><use href="#i-logo" /></svg>
+        <span class="brand-text">
+          <strong>Primes <span class="times">×</span> Table</strong>
+          <small>Multiplication table of the first N primes</small>
+        </span>
+      </a>
+
+      <form id="controls" novalidate>
+        <label class="field">
+          <span class="field-label">N</span>
+          <span class="control">
+            <svg class="icon" aria-hidden="true"><use href="#i-hash" /></svg>
+            <input
+              id="n"
+              name="n"
+              type="text"
+              inputmode="numeric"
+              autocomplete="off"
+              spellcheck="false"
+              value="10"
+              aria-describedby="n-hint"
+              required
+            />
+          </span>
         </label>
-        <label>
-          Primes
-          <select name="mode">
-            <option value="first" selected>First N</option>
-            <option value="random">Random N (distinct, up to 10M)</option>
-          </select>
+        <label class="field">
+          <span class="field-label">Primes</span>
+          <span class="control">
+            <svg class="icon" aria-hidden="true"><use href="#i-list" /></svg>
+            <select id="mode" name="mode">
+              <option value="first" selected>First N</option>
+              <option value="random">Random N, distinct</option>
+            </select>
+          </span>
         </label>
-        <label>
-          Algorithm
-          <select name="algorithm">
-            <option value="sieve" selected>Sieve of Eratosthenes</option>
-            <option value="trialDivision">Trial division</option>
-          </select>
+        <label class="field">
+          <span class="field-label">Algorithm</span>
+          <span class="control">
+            <svg class="icon" aria-hidden="true"><use href="#i-funnel" /></svg>
+            <select id="algorithm" name="algorithm">
+              <option value="sieve" selected>Sieve of Eratosthenes</option>
+              <option value="trialDivision">Trial division</option>
+            </select>
+          </span>
         </label>
-        <button type="submit">Generate</button>
+        <button class="primary" type="submit">
+          <svg class="icon" aria-hidden="true"><use href="#i-play" /></svg>
+          Generate
+        </button>
       </form>
+
+      <a class="icon-button ghost" href="https://github.com/igor-vuta/primes-table" aria-label="Source code on GitHub">
+        <svg class="icon" aria-hidden="true"><use href="#i-github" /></svg>
+      </a>
     </header>
 
-    <div class="bar">
-      <p id="status" role="status" aria-live="polite"></p>
-      <div class="zoom" role="group" aria-label="Zoom">
-        <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
-        <button id="zoom-fit" type="button">Fit</button>
-        <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
+    <section class="toolbar" aria-label="Table tools">
+      <div class="presets" role="group" aria-label="Quick sizes">
+        <span class="presets-label">
+          <svg class="icon" aria-hidden="true"><use href="#i-bolt" /></svg>
+          Try
+        </span>
+        <!-- Filled in by app.js -->
       </div>
-    </div>
+
+      <p id="status" role="status" aria-live="polite">
+        <span id="status-text">Starting…</span>
+      </p>
+
+      <form id="jump" class="jump" novalidate>
+        <label class="control">
+          <span class="visually-hidden">Go to prime number</span>
+          <svg class="icon" aria-hidden="true"><use href="#i-target" /></svg>
+          <input id="jump-to" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="Go to prime #" />
+        </label>
+        <button type="submit">Go</button>
+      </form>
+
+      <div class="zoom" role="group" aria-label="Zoom">
+        <button class="icon-button" id="zoom-out" type="button" aria-label="Zoom out" title="Zoom out (−)">
+          <svg class="icon" aria-hidden="true"><use href="#i-zoom-out" /></svg>
+        </button>
+        <button class="icon-button" id="zoom-in" type="button" aria-label="Zoom in" title="Zoom in (+)">
+          <svg class="icon" aria-hidden="true"><use href="#i-zoom-in" /></svg>
+        </button>
+        <button class="icon-button" id="zoom-home" type="button" aria-label="Back to the top-left corner" title="Top-left corner (Home)">
+          <svg class="icon" aria-hidden="true"><use href="#i-home" /></svg>
+        </button>
+        <button class="icon-button" id="zoom-fit" type="button" aria-label="Fit the whole table" title="Fit the whole table (F)">
+          <svg class="icon" aria-hidden="true"><use href="#i-fit" /></svg>
+        </button>
+      </div>
+    </section>
 
     <main id="stage">
       <canvas
         id="table"
         tabindex="0"
-        aria-label="Prime multiplication table. Scroll to zoom, drag or use arrow keys to move, plus and minus keys to zoom."
+        aria-label="Prime multiplication table. Scroll or pinch to zoom, double-click to zoom in, drag or use the arrow keys to move, plus and minus to zoom, F to fit, Home for the top-left corner."
       ></canvas>
+      <div id="loading" class="loading" hidden>
+        <span class="spinner" aria-hidden="true"></span>
+        <span id="loading-text">Computing primes…</span>
+      </div>
     </main>
 
-    <footer id="info">Enter N and press Generate</footer>
+    <footer class="readout">
+      <p id="info">
+        <svg class="icon" aria-hidden="true"><use href="#i-cursor" /></svg>
+        <span id="info-text">Hover a cell to see its product</span>
+      </p>
+      <div class="legend" aria-label="Legend">
+        <span class="legend-item">
+          <span class="legend-scale" aria-hidden="true"></span>
+          small → large product
+        </span>
+        <span class="legend-item">
+          <svg class="icon accent" aria-hidden="true"><use href="#i-diagonal" /></svg>
+          diagonal of squares p², the mirror line
+        </span>
+        <span class="legend-item hint" id="n-hint">
+          <svg class="icon" aria-hidden="true"><use href="#i-keyboard" /></svg>
+          N accepts 10k, 1M, 1B, 1e12
+        </span>
+      </div>
+    </footer>
   </body>
 </html>

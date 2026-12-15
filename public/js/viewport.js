@@ -10,7 +10,7 @@
  *   - width/height: size of the body area on screen, excluding the header row/column
  */
 
-export const MAX_CELL_SIZE = 120;
+export const MAX_CELL_SIZE = 240;
 
 /** Smallest cell size: the zoom at which the whole table fits on screen. */
 export function fitCellSize(n, width, height) {
@@ -84,14 +84,16 @@ export function colorScale(value, maxValue) {
   return Math.sqrt(Math.min(Math.max(value / maxValue, 0), 1));
 }
 
+/** Heat-map stops (see DESIGN.md): slate, deep teal, sage, accent gold. */
 const GRADIENT = [
-  [24, 33, 74],
-  [27, 128, 140],
-  [242, 181, 68],
+  [32, 38, 52],
+  [46, 93, 104],
+  [92, 143, 122],
+  [232, 176, 75],
 ];
 
 /**
- * Colour at position t (0–1) on the gradient: deep navy, teal, warm amber.
+ * Colour at position t (0–1) on the heat-map gradient.
  * @returns {[number, number, number]} RGB, 0–255
  */
 export function colorAt(t) {
@@ -101,16 +103,80 @@ export function colorAt(t) {
   return GRADIENT[i].map((from, channel) => Math.round(from + (GRADIENT[i + 1][channel] - from) * local));
 }
 
+/** Text on the bright end of the scale switches to dark ink to keep contrast. */
+export const DARK_TEXT_FROM = 0.78;
+
+const compactFormat = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+
 /**
- * Text for a cell: the full number with thousands separators if it fits in
- * `maxChars`, otherwise a compact form (12.3K, 4.5M, 1.1B), or '' if not even that fits.
+ * A number in at most a few characters: 12.3K, 4.5M, 1.1B, 820T, then 6.4e22.
+ * @param {number} value
  */
-export function formatCell(value, maxChars) {
-  const full = value.toLocaleString('en-US');
-  if (full.length <= maxChars) return full;
-  const compact = new Intl.NumberFormat('en-US', {
-    notation: 'compact',
-    maximumFractionDigits: 1,
-  }).format(value);
-  return compact.length <= maxChars ? compact : '';
+export function compactNumber(value) {
+  if (value < 1e15) return compactFormat.format(value);
+  return value.toExponential(1).replace('e+', 'e');
+}
+
+/**
+ * The exact product of two primes with thousands separators.
+ * Above 2^53 plain numbers lose precision, so those products use BigInt.
+ */
+export function exactProduct(a, b) {
+  const product = a * b;
+  if (Number.isSafeInteger(product)) return product.toLocaleString('en-US');
+  return (BigInt(a) * BigInt(b)).toLocaleString('en-US');
+}
+
+/**
+ * Text for the cell a × b: the exact product if it fits in `maxChars`,
+ * otherwise a compact form (11B, 6.4e22), then a shorter one (6e22),
+ * or '' if not even that fits.
+ */
+export function formatCell(a, b, maxChars) {
+  return cellTexts(a, b).find((text) => text.length <= maxChars) ?? '';
+}
+
+/** Ways to write a × b, longest and most exact first: 10,967, 11K, 1e4. */
+export function cellTexts(a, b) {
+  const value = a * b;
+  const texts = [exactProduct(a, b), compactNumber(value), value.toExponential(0).replace('e+', 'e')];
+  return [...new Set(texts)];
+}
+
+/**
+ * Splits "519,920,418,208,293,453,121" into `count` lines at the commas:
+ * ["519,920,418,", "208,293,453,", "121"]. Null if there are too few groups.
+ */
+export function splitAtCommas(text, count) {
+  if (count === 1) return [text];
+  const groups = text.split(',');
+  if (groups.length < count) return null;
+  const perLine = Math.ceil(groups.length / count);
+  const lines = [];
+  for (let i = 0; i < groups.length; i += perLine) {
+    const last = i + perLine >= groups.length;
+    lines.push(groups.slice(i, i + perLine).join(',') + (last ? '' : ','));
+  }
+  return lines;
+}
+
+/**
+ * The most exact text for a × b that fits a cell, and its font size.
+ * Tries the exact product first, on up to three lines and shrinking the font
+ * down to `minFont`, before falling back to compact forms.
+ * Monospace digits are about 0.6 em wide; lines are 1.3 em apart.
+ *
+ * @returns {{ lines: string[], fontSize: number } | null}
+ */
+export function fitCellText(a, b, width, maxFont, minFont = 9.5, height = width) {
+  for (const text of cellTexts(a, b)) {
+    for (let count = 1; count <= 3; count++) {
+      const lines = splitAtCommas(text, count);
+      if (!lines) break;
+      const longest = Math.max(...lines.map((line) => line.length));
+      const fontSize = Math.min(maxFont, width / (longest * 0.6), height / (lines.length * 1.3));
+      if (fontSize >= minFont) return { lines, fontSize };
+    }
+  }
+  return null;
 }

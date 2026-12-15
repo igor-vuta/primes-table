@@ -6,6 +6,10 @@ import {
   clampView,
   colorAt,
   colorScale,
+  compactNumber,
+  fitCellText,
+  splitAtCommas,
+  exactProduct,
   fitCellSize,
   formatCell,
   panBy,
@@ -115,27 +119,83 @@ describe('colorScale', () => {
 });
 
 describe('colorAt', () => {
-  it('runs from navy through teal to amber', () => {
-    assert.deepEqual(colorAt(0), [24, 33, 74]);
-    assert.deepEqual(colorAt(0.5), [27, 128, 140]);
-    assert.deepEqual(colorAt(1), [242, 181, 68]);
+  it('runs from slate to gold through the stops', () => {
+    assert.deepEqual(colorAt(0), [32, 38, 52]);
+    assert.deepEqual(colorAt(1 / 3), [46, 93, 104]);
+    assert.deepEqual(colorAt(1), [232, 176, 75]);
   });
 
   it('blends between stops and clamps outside 0–1', () => {
-    assert.deepEqual(colorAt(0.25), [26, 81, 107]);
+    assert.deepEqual(colorAt(1 / 6), [39, 66, 78]);
     assert.deepEqual(colorAt(-3), colorAt(0));
     assert.deepEqual(colorAt(7), colorAt(1));
   });
 });
 
+describe('compactNumber', () => {
+  it('uses K/M/B/T, then scientific notation', () => {
+    assert.equal(compactNumber(12_345), '12.3K');
+    assert.equal(compactNumber(10_967_871_441), '11B');
+    assert.equal(compactNumber(8.2e14), '820T');
+    assert.equal(compactNumber(6.4e22), '6.4e22');
+  });
+});
+
+describe('exactProduct', () => {
+  it('formats safe products directly', () => {
+    assert.equal(exactProduct(104_723, 104_729), '10,967,535,067');
+  });
+
+  it('uses BigInt beyond 2^53', () => {
+    assert.equal(exactProduct(29_996_224_275_833, 29_996_224_275_833), '899,773,470,806,072,985,267,843,889');
+  });
+});
+
+describe('splitAtCommas', () => {
+  it('splits digit groups evenly across lines', () => {
+    assert.deepEqual(splitAtCommas('10,967', 1), ['10,967']);
+    assert.deepEqual(splitAtCommas('519,920,418,208,293,453,121', 3), ['519,920,418,', '208,293,453,', '121']);
+    assert.deepEqual(splitAtCommas('1,234,567', 2), ['1,234,', '567']);
+  });
+
+  it('gives up when there are fewer groups than lines', () => {
+    assert.equal(splitAtCommas('25', 2), null);
+  });
+});
+
+describe('fitCellText', () => {
+  it('keeps the exact number at full size when it fits', () => {
+    assert.deepEqual(fitCellText(5, 5, 50, 15), { lines: ['25'], fontSize: 15 });
+  });
+
+  it('shrinks the font before dropping precision', () => {
+    const fit = fitCellText(104_723, 104_729, 100, 15);
+    assert.deepEqual(fit.lines, ['10,967,535,067']);
+    assert.ok(fit.fontSize < 15 && fit.fontSize >= 9.5);
+  });
+
+  it('wraps a long exact product onto several lines in a big cell', () => {
+    const fit = fitCellText(22_801_763_489, 22_801_763_489, 104, 15);
+    assert.deepEqual(fit.lines, ['519,920,418,208,', '293,453,121']);
+  });
+
+  it('falls back to compact text, then to nothing', () => {
+    assert.deepEqual(fitCellText(104_723, 104_729, 30, 15).lines, ['11B']);
+    assert.deepEqual(fitCellText(22_801_763_489, 22_801_763_489, 56, 15).lines, ['5.2e20']);
+    assert.equal(fitCellText(104_723, 104_729, 5, 15), null);
+  });
+});
+
 describe('formatCell', () => {
-  it('shows the full number when it fits', () => {
-    assert.equal(formatCell(25, 4), '25');
-    assert.equal(formatCell(10_967, 6), '10,967');
+  it('shows the full product when it fits', () => {
+    assert.equal(formatCell(5, 5, 4), '25');
+    assert.equal(formatCell(11, 997, 6), '10,967');
   });
 
   it('falls back to a compact form, then to nothing', () => {
-    assert.equal(formatCell(10_967_871_441, 6), '11B');
-    assert.equal(formatCell(10_967, 2), '');
+    assert.equal(formatCell(104_723, 104_729, 6), '11B');
+    assert.equal(formatCell(29_996_224_275_833, 29_996_224_275_833, 6), '9.0e26');
+    assert.equal(formatCell(29_996_224_275_833, 29_996_224_275_833, 5), '9e26');
+    assert.equal(formatCell(11, 997, 2), '');
   });
 });

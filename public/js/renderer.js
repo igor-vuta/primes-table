@@ -1,47 +1,44 @@
-import { colorAt, formatCell, visibleRange } from './viewport.js';
+import { DARK_TEXT_FROM, colorAt, compactNumber, fitCellText, visibleRange } from './viewport.js';
 
 /**
  * Draws the multiplication table onto a canvas.
  *
- * The table is never stored: a cell's value is primes[row] * primes[col],
- * computed only for cells that are on screen. Two drawing modes:
- *  - zoomed in  (cells >= PIXEL_MODE_BELOW px): one rectangle per visible cell,
- *    with grid lines and numbers once they fit;
- *  - zoomed out (smaller cells): one colour per screen pixel, a heat map of
- *    the whole table, so even N = 1,000,000 draws in constant time.
+ * The table is never stored: a cell's value is p[row] * p[col], computed only
+ * for cells on screen, from a prime source (see primeSource.js). Two modes:
+ *  - zoomed in (cells >= PIXEL_MODE_BELOW px): one rounded tile per visible
+ *    cell, with its product centred once it fits;
+ *  - zoomed out: one colour per screen pixel, a heat map of the whole table,
+ *    so even a trillion-by-trillion table draws in constant time.
  */
 
 const PIXEL_MODE_BELOW = 3;
-const GRID_FROM = 8;
-const NUMBERS_FROM = 18;
-const ROW_LABEL_SPACING = 28;
-const LABEL_GAP = 14;
-const FONT = 'ui-monospace, SFMono-Regular, Menlo, monospace';
+const TILES_FROM = 12;
+const NUMBERS_FROM = 22;
+const ROW_LABEL_SPACING = 26;
+const LABEL_GAP = 18;
+const MONO = '"Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
 
+/** Colours from DESIGN.md. */
 const THEME = {
-  background: '#0d1124',
-  header: '#151b38',
-  headerText: '#9aa6d6',
-  headerActive: '#f2b544',
-  grid: 'rgba(13, 17, 36, 0.55)',
-  cellText: 'rgba(255, 255, 255, 0.92)',
-  crosshair: 'rgba(255, 255, 255, 0.16)',
+  panel: '#161920',
+  frame: '#12141a',
+  headerText: '#8b93a7',
+  accent: '#e8b04b',
+  accentInk: '#16130c',
+  lightInk: 'rgba(255, 255, 255, 0.94)',
+  darkInk: '#16130c',
+  crosshair: 'rgba(255, 255, 255, 0.10)',
   hovered: '#ffffff',
-  mirror: '#f2b544',
-  diagonal: 'rgba(255, 255, 255, 0.9)',
+  divider: '#272c38',
 };
 
-/** 256 precomputed colours so the per-pixel loop does no allocation. */
+/** 256 precomputed colours, so drawing allocates nothing per cell or pixel. */
 const PALETTE = new Uint8ClampedArray(256 * 3);
-for (let i = 0; i < 256; i++) PALETTE.set(colorAt(i / 255), i * 3);
-
-/**
- * Palette offset for a cell. scale[k] = sqrt(primes[k] / largestPrime), so
- * scale[row] * scale[col] = sqrt(product / largestProduct): the same square-root
- * scale as colorScale() in viewport.js, without computing the product.
- */
-function paletteOffset(scale, row, col) {
-  return Math.round(scale[row] * scale[col] * 255) * 3;
+const PALETTE_CSS = [];
+for (let i = 0; i < 256; i++) {
+  const rgb = colorAt(i / 255);
+  PALETTE.set(rgb, i * 3);
+  PALETTE_CSS.push(`rgb(${rgb.join(',')})`);
 }
 
 export class TableRenderer {
@@ -49,21 +46,38 @@ export class TableRenderer {
   constructor(canvas) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
-    this.primes = [];
-    this.scale = new Float64Array(0);
+    this.source = null;
     this.labelWidth = 0;
-    this.headerWidth = 48;
-    this.headerHeight = 30;
+    this.headerWidth = 56;
+    this.headerHeight = 34;
   }
 
-  /** Sets the primes to draw and sizes the header column to fit the largest one. */
-  setPrimes(primes) {
-    const largest = primes.at(-1);
-    this.primes = primes;
-    this.scale = Float64Array.from(primes, (p) => Math.sqrt(p / largest));
-    this.ctx.font = `600 12px ${FONT}`;
-    this.labelWidth = this.ctx.measureText(largest.toLocaleString('en-US')).width;
-    this.headerWidth = Math.ceil(this.labelWidth + 20);
+  /** Sets the prime source and sizes the row header to fit the largest label. */
+  setSource(source) {
+    this.source = source;
+    this.ctx.font = `500 12px ${MONO}`;
+    // Size for the exact form of the largest prime, even while only its estimate is known.
+    const widest = Math.round(source.approx(source.n - 1) * 1.001).toLocaleString('en-US');
+    this.labelWidth = this.ctx.measureText(widest).width;
+    this.headerWidth = Math.ceil(this.labelWidth + 28);
+  }
+
+  /** Header text for row/column i: the exact prime, or ≈ an estimate while it loads. */
+  label(i) {
+    const exact = this.source.get(i);
+    if (exact !== undefined) return exact.toLocaleString('en-US');
+    return `≈${compactNumber(this.source.approx(i))}`;
+  }
+
+  /**
+   * Position on the colour scale for each index in [first, last]:
+   * sqrt(p / largest), so scale[row] * scale[col] = sqrt(product / largest product).
+   */
+  scales(first, last) {
+    const { source } = this;
+    const out = new Float64Array(Math.max(0, last - first + 1));
+    for (let i = first; i <= last; i++) out[i - first] = Math.sqrt(source.approx(i) / source.largest);
+    return out;
   }
 
   /**
@@ -74,9 +88,9 @@ export class TableRenderer {
   draw(view, hover, dpr) {
     const { ctx } = this;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = THEME.background;
+    ctx.fillStyle = THEME.frame;
     ctx.fillRect(0, 0, this.canvas.width / dpr, this.canvas.height / dpr);
-    if (this.primes.length === 0) return;
+    if (!this.source) return;
 
     const rows = visibleRange(view.offsetY, view.cellSize, view.height, view.n);
     const cols = visibleRange(view.offsetX, view.cellSize, view.width, view.n);
@@ -89,89 +103,109 @@ export class TableRenderer {
       ctx.beginPath();
       ctx.rect(0, 0, view.width, view.height);
       ctx.clip();
+      if (hover) this.drawCrosshair(view, hover);
       this.drawCells(view, rows, cols);
-      this.drawDiagonal(view, rows, cols);
-      if (hover) this.drawHover(view, hover);
+      if (hover) this.drawHoverOutlines(view, hover);
       ctx.restore();
     }
 
     this.drawHeaders(view, rows, cols, hover);
   }
 
-  /** Zoomed in: one rectangle per visible cell, numbers when they fit. */
+  /** Zoomed in: one tile per visible cell, product centred when it fits. */
   drawCells(view, rows, cols) {
-    const { ctx, primes, scale } = this;
+    const { ctx, source } = this;
     const size = view.cellSize;
-    const showGrid = size >= GRID_FROM;
+    const tiles = size >= TILES_FROM;
+    const gap = tiles ? Math.min(3, size * 0.06) : 0;
+    const radius = tiles ? Math.min(6, size * 0.14) : 0;
+    const inner = size - 2 * gap;
     const showNumbers = size >= NUMBERS_FROM;
-    const fontSize = Math.min(15, Math.max(10, size * 0.32));
-    const maxChars = Math.floor((size - 6) / (fontSize * 0.62));
+    const maxFont = Math.min(15, Math.max(10, size * 0.3));
+    let currentFont = 0;
+    const rowScale = this.scales(rows.first, rows.last);
+    const colScale = this.scales(cols.first, cols.last);
 
-    ctx.font = `500 ${fontSize}px ${FONT}`;
-    ctx.textAlign = 'right';
+    ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
     for (let r = rows.first; r <= rows.last; r++) {
-      const y = r * size - view.offsetY;
+      const y = r * size - view.offsetY + gap;
+      const rowPrime = source.get(r);
       for (let c = cols.first; c <= cols.last; c++) {
-        const x = c * size - view.offsetX;
-        const i = paletteOffset(scale, r, c);
-        ctx.fillStyle = `rgb(${PALETTE[i]},${PALETTE[i + 1]},${PALETTE[i + 2]})`;
-        ctx.fillRect(x, y, size, size);
-        if (showGrid) {
-          ctx.strokeStyle = THEME.grid;
-          ctx.strokeRect(x + 0.5, y + 0.5, size - 1, size - 1);
+        const x = c * size - view.offsetX + gap;
+        const t = rowScale[r - rows.first] * colScale[c - cols.first];
+        const shade = Math.round(t * 255);
+        ctx.fillStyle = PALETTE_CSS[shade];
+        if (tiles) {
+          ctx.beginPath();
+          ctx.roundRect(x, y, inner, inner, radius);
+          ctx.fill();
+        } else {
+          ctx.fillRect(x, y, size, size);
         }
-        if (showNumbers) {
-          const text = formatCell(primes[r] * primes[c], maxChars);
-          if (text) {
-            ctx.fillStyle = THEME.cellText;
-            ctx.fillText(text, x + size - 6, y + size / 2);
+
+        if (r === c) {
+          // The diagonal of squares p × p, which the table mirrors across.
+          ctx.strokeStyle = THEME.accent;
+          ctx.lineWidth = tiles ? 1.5 : 1;
+          ctx.beginPath();
+          ctx.roundRect(x + 0.75, y + 0.75, inner - 1.5, inner - 1.5, radius);
+          ctx.stroke();
+        }
+
+        const colPrime = source.get(c);
+        if (showNumbers && rowPrime !== undefined && colPrime !== undefined) {
+          const fit = fitCellText(rowPrime, colPrime, inner - 8, maxFont, 9.5, inner - 6);
+          if (fit) {
+            const fontSize = Math.floor(fit.fontSize * 2) / 2; // half-pixel steps: fewer font switches
+            if (fontSize !== currentFont) {
+              ctx.font = `500 ${fontSize}px ${MONO}`;
+              currentFont = fontSize;
+            }
+            ctx.fillStyle = t >= DARK_TEXT_FROM ? THEME.darkInk : THEME.lightInk;
+            const lineHeight = fontSize * 1.3;
+            const top = y + inner / 2 - ((fit.lines.length - 1) * lineHeight) / 2 + 0.5;
+            fit.lines.forEach((line, k) => ctx.fillText(line, x + inner / 2, top + k * lineHeight));
           }
         }
       }
     }
   }
 
-  /** Outlines the diagonal of squares (p x p), which the table mirrors across. */
-  drawDiagonal(view, rows, cols) {
+  /** A soft band along the hovered row and column. */
+  drawCrosshair(view, { row, col }) {
     const { ctx } = this;
     const size = view.cellSize;
-    const first = Math.max(rows.first, cols.first);
-    const last = Math.min(rows.last, cols.last);
-    ctx.strokeStyle = THEME.diagonal;
-    ctx.lineWidth = size >= GRID_FROM ? 1.5 : 1;
-    for (let k = first; k <= last; k++) {
-      ctx.strokeRect(k * size - view.offsetX + 1, k * size - view.offsetY + 1, size - 2, size - 2);
-    }
-    ctx.lineWidth = 1;
+    ctx.fillStyle = THEME.crosshair;
+    ctx.fillRect(0, row * size - view.offsetY, view.width, size);
+    ctx.fillRect(col * size - view.offsetX, 0, size, view.height);
   }
 
-  /** Crosshair through the hovered cell, plus its mirror image across the diagonal. */
-  drawHover(view, { row, col }) {
+  /** White ring on the hovered cell; dashed gold ring on its mirror image across the diagonal. */
+  drawHoverOutlines(view, { row, col }) {
     const { ctx } = this;
     const size = view.cellSize;
-    const x = col * size - view.offsetX;
-    const y = row * size - view.offsetY;
-    ctx.fillStyle = THEME.crosshair;
-    ctx.fillRect(0, y, view.width, size);
-    ctx.fillRect(x, 0, size, view.height);
-
+    const ring = (r, c) => {
+      ctx.beginPath();
+      ctx.roundRect(c * size - view.offsetX + 1, r * size - view.offsetY + 1, size - 2, size - 2, Math.min(7, size * 0.16));
+      ctx.stroke();
+    };
     ctx.lineWidth = 2;
     if (row !== col) {
-      ctx.strokeStyle = THEME.mirror;
+      ctx.strokeStyle = THEME.accent;
       ctx.setLineDash([4, 3]);
-      ctx.strokeRect(row * size - view.offsetX + 1, col * size - view.offsetY + 1, size - 2, size - 2);
+      ring(col, row);
       ctx.setLineDash([]);
     }
     ctx.strokeStyle = THEME.hovered;
-    ctx.strokeRect(x + 1, y + 1, size - 2, size - 2);
+    ring(row, col);
     ctx.lineWidth = 1;
   }
 
   /** Zoomed out: colour every screen pixel by the cell under it (a heat map). */
   drawPixels(view, hover, dpr) {
-    const { ctx, scale } = this;
+    const { ctx } = this;
     const width = Math.round(view.width * dpr);
     const height = Math.round(view.height * dpr);
     if (width <= 0 || height <= 0) return;
@@ -179,21 +213,25 @@ export class TableRenderer {
     const image = ctx.createImageData(width, height);
     const data = image.data;
 
-    // A cell can be far smaller than a pixel here, so the crosshair is drawn
-    // through the pixel that contains the hovered cell rather than matched by index.
-    const pixelOf = (index, offset) => Math.floor((index * view.cellSize - offset) * dpr);
-    const hoverX = hover ? pixelOf(hover.col, view.offsetX) : -1;
-    const hoverY = hover ? pixelOf(hover.row, view.offsetY) : -1;
-    // One pixel spans many cells; light it as diagonal if the diagonal passes through it.
-    const diagonalTolerance = 0.5 / (view.cellSize * dpr);
-
     // Which cell each pixel column / row falls in (-1 past the end of the table).
+    // Float64Array, not Int32Array: indices go up to a trillion.
     const cellIndex = (pixel, offset) => {
       const index = Math.floor((pixel / dpr + offset) / view.cellSize);
       return index < view.n ? index : -1;
     };
-    const colOf = Int32Array.from({ length: width }, (_, x) => cellIndex(x, view.offsetX));
-    const rowOf = Int32Array.from({ length: height }, (_, y) => cellIndex(y, view.offsetY));
+    const colOf = Float64Array.from({ length: width }, (_, x) => cellIndex(x, view.offsetX));
+    const rowOf = Float64Array.from({ length: height }, (_, y) => cellIndex(y, view.offsetY));
+    const scaleOf = (index) => (index < 0 ? 0 : Math.sqrt(this.source.approx(index) / this.source.largest));
+    const colScale = Float64Array.from(colOf, scaleOf);
+    const rowScale = Float64Array.from(rowOf, scaleOf);
+
+    // A cell can be far smaller than a pixel here, so the crosshair and diagonal
+    // are drawn through the pixels that contain them rather than matched by index.
+    const pixelOf = (index, offset) => Math.floor((index * view.cellSize - offset) * dpr);
+    const hoverX = hover ? pixelOf(hover.col, view.offsetX) : -1;
+    const hoverY = hover ? pixelOf(hover.row, view.offsetY) : -1;
+    const diagonalTolerance = 0.5 / (view.cellSize * dpr);
+    const [accentR, accentG, accentB] = [232, 176, 75];
 
     for (let y = 0; y < height; y++) {
       const r = rowOf[y];
@@ -203,11 +241,17 @@ export class TableRenderer {
         const c = colOf[x];
         if (c < 0) break;
         const p = (y * width + x) * 4;
-        const i = paletteOffset(scale, r, c);
-        const lift = Math.abs(r - c) <= diagonalTolerance ? 90 : rowLit || Math.abs(x - hoverX) <= dpr / 2 ? 70 : 0;
-        data[p] = PALETTE[i] + lift;
-        data[p + 1] = PALETTE[i + 1] + lift;
-        data[p + 2] = PALETTE[i + 2] + lift;
+        if (Math.abs(r - c) <= diagonalTolerance) {
+          data[p] = accentR;
+          data[p + 1] = accentG;
+          data[p + 2] = accentB;
+        } else {
+          const i = Math.round(rowScale[y] * colScale[x] * 255) * 3;
+          const lift = rowLit || Math.abs(x - hoverX) <= dpr / 2 ? 70 : 0;
+          data[p] = PALETTE[i] + lift;
+          data[p + 1] = PALETTE[i + 1] + lift;
+          data[p + 2] = PALETTE[i + 2] + lift;
+        }
         data[p + 3] = 255;
       }
     }
@@ -216,23 +260,25 @@ export class TableRenderer {
 
   /** Sticky header row and column with the primes; thinned out when zoomed out. */
   drawHeaders(view, rows, cols, hover) {
-    const { ctx, primes } = this;
+    const { ctx } = this;
     const size = view.cellSize;
     const { headerWidth: hw, headerHeight: hh } = this;
     // Label every k-th prime so labels never overlap, however far you zoom out.
     const colStep = Math.max(1, Math.ceil((this.labelWidth + LABEL_GAP) / size));
     const rowStep = Math.max(1, Math.ceil(ROW_LABEL_SPACING / size));
-
-    ctx.fillStyle = THEME.header;
-    ctx.fillRect(0, 0, hw + view.width, hh);
-    ctx.fillRect(0, 0, hw, hh + view.height);
-
-    ctx.font = `600 12px ${FONT}`;
-    ctx.textBaseline = 'middle';
     const colCentre = (c) => hw + c * size - view.offsetX + size / 2;
     const rowCentre = (r) => hh + r * size - view.offsetY + size / 2;
 
-    const text = (k) => primes[k].toLocaleString('en-US');
+    ctx.fillStyle = THEME.panel;
+    ctx.fillRect(0, 0, hw + view.width, hh);
+    ctx.fillRect(0, 0, hw, hh + view.height);
+    ctx.fillStyle = THEME.divider;
+    ctx.fillRect(0, hh - 1, hw + view.width, 1);
+    ctx.fillRect(hw - 1, 0, 1, hh + view.height);
+
+    ctx.font = `500 12px ${MONO}`;
+    ctx.textBaseline = 'middle';
+
     const inStrip = (x, y, w, h, drawLabels) => {
       ctx.save();
       ctx.beginPath();
@@ -242,41 +288,53 @@ export class TableRenderer {
       ctx.restore();
     };
 
-    // Column header: every colStep-th prime, then the hovered one on a patch on top.
-    inStrip(hw, 0, view.width, hh, () => {
+    /** The hovered prime as a gold pill on top of the regular labels. */
+    const pill = (text, cx, cy, align) => {
+      const width = ctx.measureText(text).width + 14;
+      const left = align === 'right' ? hw - 8 - width : cx - width / 2;
+      ctx.fillStyle = THEME.accent;
+      ctx.beginPath();
+      ctx.roundRect(left, cy - 10, width, 20, 6);
+      ctx.fill();
+      ctx.fillStyle = THEME.accentInk;
+      ctx.fillText(text, align === 'right' ? hw - 15 : cx, cy + 0.5);
+    };
+
+    inStrip(hw, 0, view.width, hh - 1, () => {
       ctx.textAlign = 'center';
       ctx.fillStyle = THEME.headerText;
       for (let c = Math.ceil(cols.first / colStep) * colStep; c <= cols.last; c += colStep) {
-        ctx.fillText(text(c), colCentre(c), hh / 2);
+        ctx.fillText(this.label(c), colCentre(c), hh / 2);
       }
-      if (hover) {
-        const patch = ctx.measureText(text(hover.col)).width + LABEL_GAP;
-        ctx.fillStyle = THEME.header;
-        ctx.fillRect(colCentre(hover.col) - patch / 2, 0, patch, hh);
-        ctx.fillStyle = THEME.headerActive;
-        ctx.fillText(text(hover.col), colCentre(hover.col), hh / 2);
-      }
+      if (hover) pill(this.label(hover.col), colCentre(hover.col), hh / 2, 'center');
     });
 
-    // Row header, same idea.
-    inStrip(0, hh, hw, view.height, () => {
+    inStrip(0, hh, hw - 1, view.height, () => {
       ctx.textAlign = 'right';
       ctx.fillStyle = THEME.headerText;
       for (let r = Math.ceil(rows.first / rowStep) * rowStep; r <= rows.last; r += rowStep) {
-        ctx.fillText(text(r), hw - 10, rowCentre(r));
+        ctx.fillText(this.label(r), hw - 14, rowCentre(r));
       }
       if (hover) {
-        ctx.fillStyle = THEME.header;
-        ctx.fillRect(0, rowCentre(hover.row) - ROW_LABEL_SPACING / 2, hw, ROW_LABEL_SPACING);
-        ctx.fillStyle = THEME.headerActive;
-        ctx.fillText(text(hover.row), hw - 10, rowCentre(hover.row));
+        ctx.textAlign = 'right';
+        pill(this.label(hover.row), 0, rowCentre(hover.row), 'right');
       }
     });
 
-    ctx.fillStyle = THEME.header;
-    ctx.fillRect(0, 0, hw, hh);
-    ctx.fillStyle = THEME.headerText;
-    ctx.textAlign = 'center';
-    ctx.fillText('×', hw / 2, hh / 2);
+    // Corner: a multiplication sign.
+    ctx.fillStyle = THEME.panel;
+    ctx.fillRect(0, 0, hw - 1, hh - 1);
+    ctx.strokeStyle = THEME.accent;
+    ctx.lineWidth = 1.75;
+    ctx.lineCap = 'round';
+    const cx = hw / 2;
+    const cy = hh / 2;
+    ctx.beginPath();
+    ctx.moveTo(cx - 4, cy - 4);
+    ctx.lineTo(cx + 4, cy + 4);
+    ctx.moveTo(cx + 4, cy - 4);
+    ctx.lineTo(cx - 4, cy + 4);
+    ctx.stroke();
+    ctx.lineWidth = 1;
   }
 }

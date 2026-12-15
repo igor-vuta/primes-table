@@ -1,67 +1,161 @@
 import { TableRenderer } from './renderer.js';
-import { cellAt, clampView, fitCellSize, panBy, zoomAt } from './viewport.js';
+import { cellAt, clampView, exactProduct, compactNumber, fitCellSize, panBy, visibleRange, zoomAt } from './viewport.js';
+import { ListedPrimes, PositionalPrimes } from './primeSource.js';
+import { detectBackend } from './backends.js';
+import { parseN, shortN } from './parseN.js';
+import { estimateNthPrime } from '../primes/nthPrime.js';
+import { DEFAULT_RANDOM_LIMIT } from '../primes/randomPrimes.js';
+import { MAX_LISTED_N, MAX_TABLE_N } from '../primes/limits.js';
 
-const READABLE_CELL_SIZE = 56;
+const READABLE_CELL_SIZE = 64;
 const ZOOM_STEP = 1.5;
+const PRESETS = [3, 10, 100, 10_000, 1_000_000, 1_000_000_000, 1_000_000_000_000];
+/** π(10^7): how many primes random mode can choose from. */
+const RANDOM_POOL_SIZE = 664_579;
 
-const form = document.querySelector('#controls');
-const input = document.querySelector('#n');
-const status = document.querySelector('#status');
-const info = document.querySelector('#info');
-const stage = document.querySelector('#stage');
-const canvas = document.querySelector('#table');
+const $ = (selector) => document.querySelector(selector);
+const form = $('#controls');
+const input = $('#n');
+const modeSelect = $('#mode');
+const algorithmSelect = $('#algorithm');
+const statusBox = $('#status');
+const statusText = $('#status-text');
+const infoText = $('#info-text');
+const stage = $('#stage');
+const canvas = $('#table');
+const loading = $('#loading');
+const loadingText = $('#loading-text');
 
 const renderer = new TableRenderer(canvas);
+const backendReady = detectBackend();
+const fmt = (n) => n.toLocaleString('en-US');
+
+let source = null;
 let view = null;
 let hover = null;
-let primes = [];
 let frameRequested = false;
+let listPending = false;
 
-// --- Loading primes --------------------------------------------------------
+// --- Generating -------------------------------------------------------------
+
+for (const n of PRESETS) {
+  const chip = document.createElement('button');
+  chip.type = 'button';
+  chip.className = 'chip';
+  chip.textContent = shortN(n);
+  chip.title = `N = ${fmt(n)}`;
+  chip.addEventListener('click', () => {
+    input.value = shortN(n);
+    form.requestSubmit();
+  });
+  $('.presets').append(chip);
+}
 
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
-  const params = new URLSearchParams(new FormData(form));
-  status.textContent = 'Generating…';
-  status.classList.remove('error');
+  const n = parseN(input.value);
+  const mode = modeSelect.value;
+  const error = validate(n, mode);
+  input.setAttribute('aria-invalid', String(Boolean(error)));
+  if (error) return showError(error);
 
+  const backend = await backendReady;
+  if (n > MAX_LISTED_N) return showPositional(n, backend);
+
+  listPending = true;
+  updateLoading();
   try {
-    const res = await fetch(`/api/primes?${params}`);
-    const body = await res.json();
-    if (!res.ok) throw new Error(body.error);
-    showTable(body);
-  } catch (error) {
-    status.textContent = error.message;
-    status.classList.add('error');
+    const result = await backend.list({ n, mode, algorithm: algorithmSelect.value });
+    showListed(result, backend);
+  } catch (err) {
+    showError(err.message);
+  } finally {
+    listPending = false;
+    updateLoading();
   }
 });
 
-function showTable({ primes: loaded, elapsedMs, mode, algorithm }) {
-  primes = loaded;
-  renderer.setPrimes(primes);
-  const n = primes.length;
-  const largest = primes.at(-1) ** 2;
-  status.textContent =
-    `${n.toLocaleString('en-US')} ${mode === 'random' ? 'random' : 'first'} primes ` +
-    `via ${algorithm === 'sieve' ? 'Sieve of Eratosthenes' : 'trial division'} in ${elapsedMs} ms · ` +
-    `${(n * n).toLocaleString('en-US')} cells · largest ${largest.toLocaleString('en-US')}`;
+function validate(n, mode) {
+  if (Number.isNaN(n)) return 'N must be a whole number, like 10, 10k, 1B or 1e12';
+  if (n < 1) return 'N must be at least 1';
+  if (n > MAX_TABLE_N) return `N can be at most ${fmt(MAX_TABLE_N)} (one trillion)`;
+  if (mode === 'random' && n > RANDOM_POOL_SIZE) {
+    return `Random mode picks from the ${fmt(RANDOM_POOL_SIZE)} primes below ${fmt(DEFAULT_RANDOM_LIMIT)}, so N can be at most that`;
+  }
+  return null;
+}
 
-  const { width, height } = bodySize();
-  const fit = fitCellSize(n, width, height);
-  view = clampView({
+function showError(message) {
+  statusBox.classList.add('error');
+  statusText.textContent = message;
+}
+
+/** N up to a million: every prime is generated at once and kept in memory. */
+function showListed({ primes, elapsedMs, mode, algorithm }, backend) {
+  const algorithmName = algorithm === 'sieve' ? 'Sieve of Eratosthenes' : 'trial division';
+  setStatus(
+    `${fmt(primes.length)} ${mode === 'random' ? 'random' : 'first'} primes · ${algorithmName} · ${elapsedMs} ms`,
+    backend,
+  );
+  startTable(new ListedPrimes(primes));
+}
+
+/** N beyond a million: primes are found by position, only for what is on screen. */
+function showPositional(n, backend) {
+  modeSelect.value = 'first';
+  setStatus(`First ${fmt(n)} primes · found by position: prime counting + segmented sieve`, backend);
+  const positional = new PositionalPrimes({
     n,
+    estimate: estimateNthPrime,
+    fetchRange: (start, count) => backend.range(start, count).then((result) => result.primes),
+    onLoad: () => {
+      if (source !== positional) return; // a newer table replaced this one
+      describeHover();
+      updateLoading();
+      requestDraw();
+    },
+  });
+  startTable(positional);
+}
+
+function setStatus(text, backend) {
+  statusBox.classList.remove('error');
+  statusText.replaceChildren(text, ' · computed on ', backendBadge(backend));
+}
+
+function backendBadge(backend) {
+  const badge = document.createElement('span');
+  badge.className = 'badge';
+  const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  icon.setAttribute('class', 'icon');
+  icon.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', backend.name.startsWith('Node') ? '#i-server' : '#i-cpu');
+  icon.append(use);
+  badge.append(icon, backend.name);
+  return badge;
+}
+
+function startTable(newSource) {
+  source = newSource;
+  renderer.setSource(source);
+  const { width, height } = bodySize();
+  const fit = fitCellSize(source.n, width, height);
+  view = clampView({
+    n: source.n,
     width,
     height,
-    cellSize: fit >= READABLE_CELL_SIZE ? fit : READABLE_CELL_SIZE,
+    cellSize: Math.min(Math.max(fit, READABLE_CELL_SIZE), 96),
     offsetX: 0,
     offsetY: 0,
   });
   hover = null;
   describeHover();
+  updateLoading();
   requestDraw();
 }
 
-// --- Drawing ---------------------------------------------------------------
+// --- Drawing ----------------------------------------------------------------
 
 function bodySize() {
   const rect = stage.getBoundingClientRect();
@@ -76,8 +170,26 @@ function requestDraw() {
   frameRequested = true;
   requestAnimationFrame(() => {
     frameRequested = false;
-    if (view) renderer.draw(view, hover, window.devicePixelRatio || 1);
+    if (!view) return;
+    loadVisiblePrimes();
+    renderer.draw(view, hover, window.devicePixelRatio || 1);
   });
+}
+
+/** For huge tables, ask for the exact primes on screen (once cells are big enough to matter). */
+function loadVisiblePrimes() {
+  if (view.cellSize < 3) return;
+  const rows = visibleRange(view.offsetY, view.cellSize, view.height, view.n);
+  const cols = visibleRange(view.offsetX, view.cellSize, view.width, view.n);
+  source.request(rows.first, rows.last);
+  source.request(cols.first, cols.last);
+  updateLoading();
+}
+
+function updateLoading() {
+  const busy = listPending || Boolean(source?.isLoading());
+  loading.hidden = !busy;
+  loadingText.textContent = listPending ? 'Generating primes…' : 'Finding primes by position…';
 }
 
 new ResizeObserver(() => {
@@ -91,7 +203,7 @@ new ResizeObserver(() => {
   requestDraw();
 }).observe(stage);
 
-// --- Interaction: zoom, pan, hover ------------------------------------------
+// --- Interaction: zoom, pan, pinch, hover -------------------------------------
 
 /** Pointer position relative to the table body (excluding headers). */
 function bodyPoint(event) {
@@ -102,35 +214,53 @@ function bodyPoint(event) {
   };
 }
 
-function zoom(factor, anchor = { x: view.width / 2, y: view.height / 2 }) {
-  if (!view) return;
-  view = zoomAt(view, factor, anchor.x, anchor.y);
+function update(nextView) {
+  view = nextView;
   requestDraw();
 }
+
+const centre = () => ({ x: view.width / 2, y: view.height / 2 });
+const zoomBy = (factor, at = centre()) => view && update(zoomAt(view, factor, at.x, at.y));
 
 canvas.addEventListener(
   'wheel',
   (event) => {
     if (!view) return;
     event.preventDefault();
-    zoom(Math.exp(-event.deltaY * 0.002), bodyPoint(event));
+    zoomBy(Math.exp(-event.deltaY * 0.002), bodyPoint(event));
   },
   { passive: false },
 );
 
-let drag = null;
+// One pointer drags; two pointers pinch-zoom around their midpoint.
+const pointers = new Map();
+
 canvas.addEventListener('pointerdown', (event) => {
   if (!view) return;
-  drag = { x: event.clientX, y: event.clientY };
   canvas.setPointerCapture(event.pointerId);
+  pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   canvas.classList.add('dragging');
 });
 
 canvas.addEventListener('pointermove', (event) => {
   if (!view) return;
-  if (drag) {
-    view = panBy(view, event.clientX - drag.x, event.clientY - drag.y);
-    drag = { x: event.clientX, y: event.clientY };
+  const previous = pointers.get(event.pointerId);
+  if (previous) {
+    const current = { x: event.clientX, y: event.clientY };
+    if (pointers.size === 1) {
+      view = panBy(view, current.x - previous.x, current.y - previous.y);
+    } else if (pointers.size === 2) {
+      const [other] = [...pointers].filter(([id]) => id !== event.pointerId).map(([, p]) => p);
+      const before = Math.hypot(previous.x - other.x, previous.y - other.y);
+      const after = Math.hypot(current.x - other.x, current.y - other.y);
+      const rect = canvas.getBoundingClientRect();
+      const mid = {
+        x: (current.x + other.x) / 2 - rect.left - renderer.headerWidth,
+        y: (current.y + other.y) / 2 - rect.top - renderer.headerHeight,
+      };
+      if (before > 0) view = zoomAt(view, after / before, mid.x, mid.y);
+    }
+    pointers.set(event.pointerId, current);
   }
   const { x, y } = bodyPoint(event);
   const next = cellAt(view, x, y);
@@ -141,53 +271,92 @@ canvas.addEventListener('pointermove', (event) => {
   requestDraw();
 });
 
-const endDrag = () => {
-  drag = null;
-  canvas.classList.remove('dragging');
+const endPointer = (event) => {
+  pointers.delete(event.pointerId);
+  if (pointers.size === 0) canvas.classList.remove('dragging');
 };
-canvas.addEventListener('pointerup', endDrag);
-canvas.addEventListener('pointercancel', endDrag);
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
 canvas.addEventListener('pointerleave', () => {
   hover = null;
   describeHover();
   requestDraw();
 });
 
+const goHome = () => view && update(clampView({ ...view, offsetX: 0, offsetY: 0 }));
+const fitAll = () => view && update(zoomAt(view, 0, 0, 0));
+
 canvas.addEventListener('keydown', (event) => {
   if (!view) return;
-  const step = Math.max(view.cellSize, 40);
+  const step = Math.max(view.cellSize, 48);
   const moves = { ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] };
-  if (moves[event.key]) {
-    view = panBy(view, ...moves[event.key]);
-  } else if (event.key === '+' || event.key === '=') {
-    view = zoomAt(view, ZOOM_STEP, view.width / 2, view.height / 2);
-  } else if (event.key === '-') {
-    view = zoomAt(view, 1 / ZOOM_STEP, view.width / 2, view.height / 2);
-  } else {
-    return;
-  }
+  if (moves[event.key]) update(panBy(view, ...moves[event.key]));
+  else if (event.key === '+' || event.key === '=') zoomBy(ZOOM_STEP);
+  else if (event.key === '-') zoomBy(1 / ZOOM_STEP);
+  else if (event.key === 'Home') goHome();
+  else if (event.key === 'f' || event.key === 'F') fitAll();
+  else return;
   event.preventDefault();
-  requestDraw();
 });
 
-document.querySelector('#zoom-in').addEventListener('click', () => zoom(ZOOM_STEP));
-document.querySelector('#zoom-out').addEventListener('click', () => zoom(1 / ZOOM_STEP));
-document.querySelector('#zoom-fit').addEventListener('click', () => zoom(0));
+canvas.addEventListener('dblclick', (event) => {
+  if (!view) return;
+  zoomBy(event.shiftKey ? 1 / 8 : 8, bodyPoint(event));
+});
 
+/** "Go to prime #k": show the k-th prime's row and column, where the square k × k sits. */
+$('#jump').addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (!view) return;
+  const jumpInput = $('#jump-to');
+  const k = parseN(jumpInput.value);
+  const valid = Number.isSafeInteger(k) && k >= 1 && k <= view.n;
+  jumpInput.setAttribute('aria-invalid', String(!valid));
+  if (!valid) return showError(`Go to: enter a prime number position from 1 to ${fmt(view.n)}`);
+  const cellSize = Math.max(view.cellSize, READABLE_CELL_SIZE);
+  const index = k - 1;
+  update(
+    clampView({
+      ...view,
+      cellSize,
+      offsetX: index * cellSize - view.width / 2 + cellSize / 2,
+      offsetY: index * cellSize - view.height / 2 + cellSize / 2,
+    }),
+  );
+  hover = { row: index, col: index };
+  describeHover();
+  canvas.focus();
+});
+
+$('#zoom-in').addEventListener('click', () => zoomBy(ZOOM_STEP));
+$('#zoom-out').addEventListener('click', () => zoomBy(1 / ZOOM_STEP));
+$('#zoom-home').addEventListener('click', goHome);
+$('#zoom-fit').addEventListener('click', fitAll);
+
+/** Footer readout for the hovered cell: positions, primes and the exact product. */
 function describeHover() {
-  if (!hover) {
-    info.textContent = primes.length
-      ? 'Hover a cell · scroll to zoom · drag to move'
+  if (!hover || !source) {
+    infoText.textContent = source
+      ? 'Hover a cell to see its product · scroll or pinch to zoom · drag to move'
       : 'Enter N and press Generate';
     return;
   }
-  const a = primes[hover.row].toLocaleString('en-US');
-  const b = primes[hover.col].toLocaleString('en-US');
-  const product = (primes[hover.row] * primes[hover.col]).toLocaleString('en-US');
-  info.textContent =
-    hover.row === hover.col
-      ? `${a}² = ${product} · on the diagonal of squares`
-      : `${a} × ${b} = ${product} · its mirror ${b} × ${a} is outlined in amber`;
+  const { row, col } = hover;
+  const a = source.get(row);
+  const b = source.get(col);
+  // For big tables, say which prime it is too: "7 (#4)" is the 4th prime.
+  const position = (i) => (source.n > 100 ? ` (#${fmt(i + 1)})` : '');
+  const prime = (value, i) => (value === undefined ? `≈${compactNumber(source.approx(i))}` : fmt(value));
+  const product =
+    a !== undefined && b !== undefined
+      ? exactProduct(a, b)
+      : `≈${compactNumber(source.approx(row) * source.approx(col))}`;
+  const left = `${prime(a, row)}${position(row)}`;
+  const right = `${prime(b, col)}${position(col)}`;
+  infoText.textContent =
+    row === col
+      ? `${left} squared = ${product} · on the diagonal`
+      : `${left} × ${right} = ${product} · mirror cell outlined in gold`;
 }
 
 // Show the example table straight away.
