@@ -4,7 +4,7 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApp } from '../src/server/app.js';
-import { parseOptions, parseRangeOptions } from '../src/parseOptions.js';
+import { parseOptions, parsePositionOptions, parseRangeOptions } from '../src/parseOptions.js';
 import { MAX_LISTED_N as MAX_N, MAX_RANGE_COUNT, MAX_TABLE_N } from '../src/primes/limits.js';
 
 describe('parseOptions', () => {
@@ -107,6 +107,20 @@ describe('web server', () => {
     const body = await res.json();
     assert.deepEqual(body.primes, [22_801_763_477, 22_801_763_489]);
     assert.equal(body.start, 999_999_999);
+  });
+
+  it('finds the position of a prime', async () => {
+    const find = async (value) => (await fetch(`${baseUrl}/api/primes/position?value=${value}`)).json();
+    const prime = await find(22_801_763_489);
+    assert.deepEqual([prime.position, prime.isPrime], [1_000_000_000, true]);
+    const between = await find(15);
+    assert.deepEqual([between.position, between.isPrime], [6, false]);
+  });
+
+  it('answers 400 for a number that cannot be looked up', async () => {
+    assert.equal((await fetch(`${baseUrl}/api/primes/position?value=x`)).status, 400);
+    assert.match(parsePositionOptions(new URLSearchParams('value=1e99')).error, /whole number/);
+    assert.match(parsePositionOptions(new URLSearchParams('value=99999999999999')).error, /at most/);
   });
 
   it('answers 400 for a bad range', async () => {

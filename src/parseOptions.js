@@ -1,5 +1,5 @@
 import { ALGORITHMS, MODES } from './primes/index.js';
-import { MAX_LISTED_N, MAX_RANGE_COUNT, MAX_TABLE_N } from './primes/limits.js';
+import { MAX_LISTED_N, MAX_LOOKUP_VALUE, MAX_RANGE_COUNT, MAX_TABLE_N } from './primes/limits.js';
 
 /**
  * Input validation shared by the web API and the CLI. Each parser returns
@@ -62,4 +62,14 @@ export function parseRangeOptions(params) {
   return {
     options: { start: start.value, count: count.value, known: { position: position.value, prime: prime.value } },
   };
+}
+
+/**
+ * For finding a prime's position: ?value=22801763489
+ * @param {URLSearchParams} params
+ */
+export function parsePositionOptions(params) {
+  const value = parseWholeNumber(params, 'value', 'value', 1, MAX_LOOKUP_VALUE);
+  if (value.error) return value;
+  return { options: { value: value.value } };
 }

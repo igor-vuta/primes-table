@@ -3,8 +3,8 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
-import { generatePrimes, primesFromPosition } from '../primes/index.js';
-import { parseOptions, parseRangeOptions } from '../parseOptions.js';
+import { generatePrimes, locatePrime, primesFromPosition } from '../primes/index.js';
+import { parseOptions, parsePositionOptions, parseRangeOptions } from '../parseOptions.js';
 
 const PUBLIC_DIR = fileURLToPath(new URL('../../public/', import.meta.url));
 const PRIMES_DIR = fileURLToPath(new URL('../primes/', import.meta.url));
@@ -18,13 +18,16 @@ const CONTENT_TYPES = {
 };
 
 /**
- * The web app: serves the page in public/ and two JSON endpoints.
+ * The web app: serves the page in public/ and three JSON endpoints.
  *
  *   GET /api/primes?n=10&mode=first&algorithm=sieve
  *   -> { n, mode, algorithm, elapsedMs, primes: [2, 3, 5, ...] }
  *
  *   GET /api/primes/range?start=1000000000&count=256
  *   -> { start, count, elapsedMs, primes: [22801763489, ...] }   (for huge tables)
+ *
+ *   GET /api/primes/position?value=22801763489
+ *   -> { value, elapsedMs, position: 1000000000, isPrime: true }   (for searching them)
  *
  * Only primes are sent, never the N x N table: the browser multiplies cells
  * on demand, so responses stay O(N) (or O(count)) instead of O(N^2).
@@ -47,12 +50,15 @@ export function createApp({ publicDir = PUBLIC_DIR, primesDir = PRIMES_DIR, tabl
       return sendJson(res, 405, { error: 'Only GET is supported' });
     }
     if (url.pathname === '/api/primes') {
-      return handleJson(res, parseOptions(url.searchParams), generatePrimes);
+      return handleJson(res, parseOptions(url.searchParams), (options) => ({ primes: generatePrimes(options) }));
     }
     if (url.pathname === '/api/primes/range') {
-      return handleJson(res, parseRangeOptions(url.searchParams), ({ start, count, known }) =>
-        primesFromPosition(start, count, known),
-      );
+      return handleJson(res, parseRangeOptions(url.searchParams), ({ start, count, known }) => ({
+        primes: primesFromPosition(start, count, known),
+      }));
+    }
+    if (url.pathname === '/api/primes/position') {
+      return handleJson(res, parsePositionOptions(url.searchParams), ({ value }) => locatePrime(value));
     }
     if (url.pathname.startsWith('/primes/')) {
       return serveStatic(primesDir, url.pathname.slice('/primes'.length), res);
@@ -68,9 +74,9 @@ export function createApp({ publicDir = PUBLIC_DIR, primesDir = PRIMES_DIR, tabl
 function handleJson(res, { options, error }, compute) {
   if (error) return sendJson(res, 400, { error });
   const start = performance.now();
-  const primes = compute(options);
+  const result = compute(options);
   const elapsedMs = Number((performance.now() - start).toFixed(3));
-  return sendJson(res, 200, { ...options, elapsedMs, primes });
+  return sendJson(res, 200, { ...options, elapsedMs, ...result });
 }
 
 async function serveStatic(publicDir, pathname, res) {

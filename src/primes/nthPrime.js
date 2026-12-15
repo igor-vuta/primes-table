@@ -81,6 +81,18 @@ export function nthPrime(n) {
 }
 
 /**
+ * Where a number sits among the primes: the opposite of nthPrime.
+ * `position` is the position of the largest prime <= value (0 below 2).
+ *
+ * @param {number} value whole number, at least 1
+ * @returns {{ position: number, isPrime: boolean }}
+ */
+export function locatePrime(value) {
+  validateCount(value);
+  return { position: countPrimesUpTo(value), isPrime: primesInRange(value, value).length === 1 };
+}
+
+/**
  * A number `low` with π(low) < start, close below the start-th prime, plus π(low).
  * The margin is a few times the estimate's typical error; if it was not enough,
  * step further down and count again (rare).
