@@ -4,7 +4,8 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApp } from '../src/server/app.js';
-import { MAX_N, parseOptions } from '../src/parseOptions.js';
+import { parseOptions, parseRangeOptions } from '../src/parseOptions.js';
+import { MAX_LISTED_N as MAX_N, MAX_RANGE_COUNT, MAX_TABLE_N } from '../src/primes/limits.js';
 
 describe('parseOptions', () => {
   const parse = (query) => parseOptions(new URLSearchParams(query));
@@ -36,6 +37,23 @@ describe('parseOptions', () => {
     assert.match(parse('n=3&mode=nope').error, /mode must be/);
     assert.match(parse('n=3&algorithm=nope').error, /algorithm must be/);
     assert.match(parse('n=3&algorithm=constructor').error, /algorithm must be/);
+  });
+});
+
+describe('parseRangeOptions', () => {
+  const parse = (query) => parseRangeOptions(new URLSearchParams(query));
+
+  it('accepts a start position and count', () => {
+    assert.deepEqual(parse('start=1000000000&count=256'), { options: { start: 1e9, count: 256 } });
+  });
+
+  it('rejects bad or out-of-range values', () => {
+    assert.match(parse('count=5').error, /start must be a whole number/);
+    assert.match(parse('start=0&count=5').error, /start must be at least 1/);
+    assert.match(parse('start=5').error, /count must be a whole number/);
+    assert.match(parse(`start=1&count=${MAX_RANGE_COUNT + 1}`).error, /count must be at most/);
+    assert.match(parse(`start=${MAX_TABLE_N}&count=2`).error, /start \+ count - 1/);
+    assert.ok(parse(`start=${MAX_TABLE_N}&count=1`).options);
   });
 });
 
@@ -72,6 +90,27 @@ describe('web server', () => {
     const body = await (await fetch(`${baseUrl}/api/primes?n=20&mode=random`)).json();
     assert.equal(body.primes.length, 20);
     assert.equal(new Set(body.primes).size, 20);
+  });
+
+  it('returns primes by position for huge tables', async () => {
+    const res = await fetch(`${baseUrl}/api/primes/range?start=999999999&count=2`);
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.deepEqual(body.primes, [22_801_763_477, 22_801_763_489]);
+    assert.equal(body.start, 999_999_999);
+  });
+
+  it('answers 400 for a bad range', async () => {
+    assert.equal((await fetch(`${baseUrl}/api/primes/range?start=x&count=1`)).status, 400);
+  });
+
+  it('serves the prime modules at /primes/ for the browser', async () => {
+    const res = await fetch(`${baseUrl}/primes/index.js`);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type'), /javascript/);
+    assert.match(await res.text(), /export const ALGORITHMS/);
+    assert.equal((await fetch(`${baseUrl}/primes/../server/app.js`)).status, 404);
+    assert.equal((await fetch(`${baseUrl}/primes/%2E%2E%2Fserver%2Fapp.js`)).status, 404);
   });
 
   it('answers 400 with a message for bad input', async () => {

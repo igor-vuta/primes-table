@@ -3,10 +3,11 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
-import { generatePrimes } from '../primes/index.js';
-import { parseOptions } from '../parseOptions.js';
+import { generatePrimes, primesFromPosition } from '../primes/index.js';
+import { parseOptions, parseRangeOptions } from '../parseOptions.js';
 
 const PUBLIC_DIR = fileURLToPath(new URL('../../public/', import.meta.url));
+const PRIMES_DIR = fileURLToPath(new URL('../primes/', import.meta.url));
 
 const CONTENT_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -16,19 +17,27 @@ const CONTENT_TYPES = {
 };
 
 /**
- * The web app: serves the page in public/ and one JSON endpoint.
+ * The web app: serves the page in public/ and two JSON endpoints.
  *
  *   GET /api/primes?n=10&mode=first&algorithm=sieve
  *   -> { n, mode, algorithm, elapsedMs, primes: [2, 3, 5, ...] }
  *
- * Only the N primes are sent, never the N x N table: the browser multiplies
- * cells on demand, so the response stays O(N) instead of O(N^2).
+ *   GET /api/primes/range?start=1000000000&count=256
+ *   -> { start, count, elapsedMs, primes: [22801763489, ...] }   (for huge tables)
+ *
+ * Only primes are sent, never the N x N table: the browser multiplies cells
+ * on demand, so responses stay O(N) (or O(count)) instead of O(N^2).
+ *
+ * The prime modules in src/primes are also served at /primes/, so the page
+ * can run the very same code in a Web Worker when there is no server
+ * (on GitHub Pages).
  *
  * @param {object} [options]
- * @param {string} [options.publicDir] folder of static files to serve
+ * @param {string} [options.publicDir] folder of static files to serve at /
+ * @param {string} [options.primesDir] folder of prime modules to serve at /primes/
  * @returns {import('node:http').Server}
  */
-export function createApp({ publicDir = PUBLIC_DIR } = {}) {
+export function createApp({ publicDir = PUBLIC_DIR, primesDir = PRIMES_DIR } = {}) {
   return createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
 
@@ -36,18 +45,25 @@ export function createApp({ publicDir = PUBLIC_DIR } = {}) {
       return sendJson(res, 405, { error: 'Only GET is supported' });
     }
     if (url.pathname === '/api/primes') {
-      return handlePrimes(url.searchParams, res);
+      return handleJson(res, parseOptions(url.searchParams), generatePrimes);
+    }
+    if (url.pathname === '/api/primes/range') {
+      return handleJson(res, parseRangeOptions(url.searchParams), ({ start, count }) =>
+        primesFromPosition(start, count),
+      );
+    }
+    if (url.pathname.startsWith('/primes/')) {
+      return serveStatic(primesDir, url.pathname.slice('/primes'.length), res);
     }
     return serveStatic(publicDir, url.pathname, res);
   });
 }
 
-function handlePrimes(params, res) {
-  const { options, error } = parseOptions(params);
+/** Answers 400 for invalid input, otherwise runs `compute` and times it. */
+function handleJson(res, { options, error }, compute) {
   if (error) return sendJson(res, 400, { error });
-
   const start = performance.now();
-  const primes = generatePrimes(options);
+  const primes = compute(options);
   const elapsedMs = Number((performance.now() - start).toFixed(3));
   return sendJson(res, 200, { ...options, elapsedMs, primes });
 }
