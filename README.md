@@ -128,7 +128,10 @@ export function* formatTableLines(primes) {
 
 ## Tests
 
-- 143 tests on Node's built-in runner, with 99.8% line coverage.
+- 143 tests on Node's built-in runner. The prime, table and server code in `src/` is covered
+  almost completely: every file is at 98% of lines or more.
+- The page's drawing and clicking code (`app.js`, `renderer.js`) has no unit tests. It was
+  checked by hand in Chrome and in Safari on an iPhone simulator.
 - The sieve is checked against trial division and against published values (π(10¹⁰), the
   10⁹-th prime), plus the exact output for N = 3.
 - [`test/performance.test.js`](test/performance.test.js) fails if generating primes gets slow.
