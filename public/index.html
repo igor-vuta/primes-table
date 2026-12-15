@@ -37,19 +37,25 @@
           <div class="presets" role="group" aria-label="Quick sizes"></div>
         </div>
 
-        <fieldset class="group">
-          <legend class="group-label">Which primes</legend>
-          <div class="segmented">
-            <label><input type="radio" name="mode" value="first" checked /><span>First N</span></label>
-            <label><input type="radio" name="mode" value="random" /><span>Random N</span></label>
+        <fieldset>
+          <legend class="visually-hidden">Which primes</legend>
+          <div class="group choice">
+            <span class="group-label" aria-hidden="true">Which primes</span>
+            <div class="segmented">
+              <label><input type="radio" name="mode" value="first" checked /><span>First N</span></label>
+              <label><input type="radio" name="mode" value="random" /><span>Random N</span></label>
+            </div>
           </div>
         </fieldset>
 
-        <fieldset class="group" id="algorithm-group">
-          <legend class="group-label">Algorithm</legend>
-          <div class="segmented">
-            <label title="Sieve of Eratosthenes"><input type="radio" name="algorithm" value="sieve" checked /><span>Sieve</span></label>
-            <label><input type="radio" name="algorithm" value="trialDivision" /><span>Trial division</span></label>
+        <fieldset id="algorithm-group">
+          <legend class="visually-hidden">Algorithm</legend>
+          <div class="group choice">
+            <span class="group-label" aria-hidden="true">Algorithm</span>
+            <div class="segmented">
+              <label title="Sieve of Eratosthenes"><input type="radio" name="algorithm" value="sieve" checked /><span>Sieve</span></label>
+              <label><input type="radio" name="algorithm" value="trialDivision" /><span>Trial division</span></label>
+            </div>
           </div>
         </fieldset>
         <p id="algorithm-note" class="note" hidden></p>
@@ -95,8 +101,11 @@
         <div class="tabs" role="tablist" aria-label="Code"></div>
         <div class="code-pane" role="tabpanel">
           <p class="code-note"></p>
+          <div class="code-bar">
+            <a class="code-file" href="https://github.com/igor-vuta/primes-table"></a>
+            <button class="code-docs" type="button" aria-pressed="true">Comments</button>
+          </div>
           <pre><code></code></pre>
-          <a class="code-file" href="https://github.com/igor-vuta/primes-table"></a>
         </div>
       </div>
     </section>

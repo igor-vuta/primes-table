@@ -2,7 +2,7 @@
  * The "How it works" section: shows the key functions of the project, cut out
  * of the very source files the page runs, so the code shown can never go stale.
  *
- * extractDeclarations() and highlight() are pure and tested in Node;
+ * extractDeclarations(), highlight() and codeLines() are pure and tested in Node;
  * showCode() wires them to the page.
  */
 
@@ -104,6 +104,29 @@ export function highlight(code) {
   return html + escapeHtml(code.slice(last));
 }
 
+/**
+ * The highlighted code as one HTML block per line, so that long lines can wrap
+ * neatly on a phone: `--indent` holds the line's leading spaces, and lines of a
+ * doc comment have the class "doc", so they can be hidden.
+ */
+export function codeLines(code) {
+  const plain = code.split('\n');
+  let open = ''; // the <span …> a multi-line token (a doc comment) is inside of
+  let inDoc = false;
+  return highlight(code)
+    .split('\n')
+    .map((html, i) => {
+      const before = open;
+      for (const [tag] of html.matchAll(/<span[^>]*>|<\/span>/g)) open = tag === '</span>' ? '' : tag;
+      if (plain[i].trimStart().startsWith('/**')) inDoc = true;
+      const isDoc = inDoc;
+      if (plain[i].includes('*/')) inDoc = false;
+      const indent = plain[i].length - plain[i].trimStart().length;
+      return `<span class="line${isDoc ? ' doc' : ''}" style="--indent: ${indent}">${before}${html}${open && '</span>'}</span>`;
+    })
+    .join('');
+}
+
 /* c8 ignore start -- DOM wiring, checked in the browser */
 
 /** Fills the code section: one tab per snippet. */
@@ -113,6 +136,16 @@ export function showCode(section) {
   const code = section.querySelector('code');
   const link = section.querySelector('.code-file');
   const sources = new Map();
+
+  // Doc comments take a whole screen on a phone, and the note above already says the main thing.
+  const pane = section.querySelector('.code-pane');
+  const docsButton = section.querySelector('.code-docs');
+  const showDocs = (shown) => {
+    pane.classList.toggle('hide-docs', !shown);
+    docsButton.setAttribute('aria-pressed', String(shown));
+  };
+  showDocs(!matchMedia('(max-width: 860px)').matches);
+  docsButton.addEventListener('click', () => showDocs(pane.classList.contains('hide-docs')));
 
   let current = 0;
 
@@ -128,11 +161,11 @@ export function showCode(section) {
     link.href = REPO + snippet.file;
     try {
       if (!sources.has(snippet.file)) sources.set(snippet.file, fetch(snippet.file).then((r) => r.text()));
-      const html = highlight(extractDeclarations(await sources.get(snippet.file), snippet.names));
+      const html = codeLines(extractDeclarations(await sources.get(snippet.file), snippet.names));
       // A slow download must not overwrite a tab chosen after it.
       if (index === current) code.innerHTML = html;
     } catch {
-      if (index === current) code.textContent = `Couldn’t load src/${snippet.file}; see it on GitHub below.`;
+      if (index === current) code.textContent = `Couldn’t load src/${snippet.file}; see it on GitHub above.`;
     }
   };
 

@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { SNIPPETS, extractDeclarations, highlight } from '../public/js/codeView.js';
+import { SNIPPETS, codeLines, extractDeclarations, highlight } from '../public/js/codeView.js';
 
 const source = `import { x } from './x.js';
 
@@ -66,5 +66,24 @@ describe('highlight', () => {
 
   it('does not highlight keywords inside comments or strings', () => {
     assert.equal(highlight('// return'), '<span class="tok-comment">// return</span>');
+  });
+});
+
+describe('codeLines', () => {
+  it('makes one block per line, with its indentation', () => {
+    assert.equal(
+      codeLines('f(\n  a)'),
+      '<span class="line" style="--indent: 0">f(</span><span class="line" style="--indent: 2">  a)</span>',
+    );
+  });
+
+  it('marks doc comments and closes their highlighting on every line', () => {
+    assert.equal(
+      codeLines('/**\n * Hi\n */\nx'),
+      '<span class="line doc" style="--indent: 0"><span class="tok-comment">/**</span></span>' +
+        '<span class="line doc" style="--indent: 1"><span class="tok-comment"> * Hi</span></span>' +
+        '<span class="line doc" style="--indent: 1"><span class="tok-comment"> */</span></span>' +
+        '<span class="line" style="--indent: 0">x</span>',
+    );
   });
 });

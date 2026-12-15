@@ -22,7 +22,7 @@ Needs Node.js 20 or newer. No `npm install` is needed: there are no dependencies
 ```bash
 npm run cli -- 10      # console table
 npm start              # web page at http://localhost:3000
-npm test               # 141 tests
+npm test               # 143 tests
 npm run coverage       # coverage report
 ```
 
@@ -128,7 +128,7 @@ export function* formatTableLines(primes) {
 
 ## Tests
 
-- 141 tests on Node's built-in runner, with 99.8% line coverage.
+- 143 tests on Node's built-in runner, with 99.8% line coverage.
 - The sieve is checked against trial division and against published values (π(10¹⁰), the
   10⁹-th prime), plus the exact output for N = 3.
 - [`test/performance.test.js`](test/performance.test.js) fails if generating primes gets slow.
