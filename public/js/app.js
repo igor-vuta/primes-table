@@ -1,5 +1,6 @@
 import { TableRenderer } from './renderer.js';
 import { onThemeChange } from './theme.js';
+import { showCode } from './codeView.js';
 import { cellAt, clampView, exactProduct, compactNumber, fitCellSize, panBy, visibleRange, zoomAt } from './viewport.js';
 import { ListedPrimes, PositionalPrimes } from './primeSource.js';
 import { detectBackend } from './backends.js';
@@ -17,8 +18,9 @@ const RANDOM_POOL_SIZE = 664_579;
 const $ = (selector) => document.querySelector(selector);
 const form = $('#controls');
 const input = $('#n');
-const modeSelect = $('#mode');
-const algorithmSelect = $('#algorithm');
+// The two segmented controls are radio groups: form.elements.mode.value is 'first' or 'random'.
+const modeSelect = form.elements.mode;
+const algorithmSelect = form.elements.algorithm;
 const statusBox = $('#status');
 const statusText = $('#status-text');
 const infoText = $('#info-text');
@@ -51,6 +53,16 @@ for (const n of PRESETS) {
   $('.presets').append(chip);
 }
 
+/** Highlights the preset that matches N, if any. */
+function markPreset(n) {
+  for (const chip of $('.presets').children) chip.setAttribute('aria-pressed', String(parseN(chip.textContent) === n));
+}
+
+// Random N always samples from sieved primes, so the algorithm choice applies to "First N" only.
+form.addEventListener('change', () => {
+  $('#algorithm-group').disabled = modeSelect.value === 'random';
+});
+
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
   const n = parseN(input.value);
@@ -62,6 +74,7 @@ form.addEventListener('submit', async (event) => {
     return showError(error);
   }
   saveToUrl({ n: input.value.trim(), mode, algorithm: algorithmSelect.value });
+  markPreset(n);
 
   const backend = await backendReady;
   if (n > MAX_LISTED_N) return showPositional(n, backend);
@@ -96,18 +109,17 @@ function showError(message) {
 
 /** N up to a million: every prime is generated at once and kept in memory. */
 function showListed({ primes, elapsedMs, mode, algorithm }, backend) {
-  const algorithmName = algorithm === 'sieve' ? 'Sieve of Eratosthenes' : 'trial division';
-  setStatus(
-    `${fmt(primes.length)} ${mode === 'random' ? 'random' : 'first'} primes · ${algorithmName} · ${elapsedMs} ms`,
-    backend,
-  );
+  const algorithmName = algorithm === 'sieve' || mode === 'random' ? 'sieve' : 'trial division';
+  const what = `${fmt(primes.length)}${mode === 'random' ? ' random' : ''} primes by ${algorithmName}`;
+  setStatus(what, `${elapsedMs} ms`, backend);
   startTable(new ListedPrimes(primes));
 }
 
 /** N beyond a million: primes are found by position, only for what is on screen. */
 function showPositional(n, backend) {
   modeSelect.value = 'first';
-  setStatus(`First ${fmt(n)} primes · found by position: prime counting + segmented sieve`, backend);
+  $('#algorithm-group').disabled = false;
+  setStatus(`${fmt(n)} primes, found by position as you look around`, null, backend);
   const positional = new PositionalPrimes({
     n,
     estimate: estimateNthPrime,
@@ -122,10 +134,14 @@ function showPositional(n, backend) {
   startTable(positional);
 }
 
-function setStatus(text, backend) {
+/** "10 primes by sieve in 0.009 ms · in your browser" next to the Show button. */
+function setStatus(text, time, backend) {
   statusBox.classList.remove('error');
   const where = backend.name.startsWith('Node') ? 'on the Node.js server' : 'in your browser';
-  statusText.textContent = `${text} · computed ${where}`;
+  const timeEl = document.createElement('span');
+  timeEl.className = 'time';
+  timeEl.textContent = time ?? '';
+  statusText.replaceChildren(text, time ? ' in ' : '', timeEl, ` · ${where}`);
 }
 
 function startTable(newSource) {
@@ -382,6 +398,8 @@ function describeHover() {
       : `${left} × ${right} = ${product}`;
 }
 
+showCode($('#code'));
+
 // Light or dark follows the system, also when it switches while the page is open.
 onThemeChange((theme) => {
   renderer.setTheme(theme);
@@ -402,6 +420,7 @@ async function restoreFromUrl() {
   if (params.has('n')) input.value = params.get('n');
   if (params.has('mode')) modeSelect.value = params.get('mode');
   if (params.has('algorithm')) algorithmSelect.value = params.get('algorithm');
+  $('#algorithm-group').disabled = modeSelect.value === 'random';
   form.requestSubmit();
   if (params.has('goto')) {
     $('#jump-to').value = params.get('goto');

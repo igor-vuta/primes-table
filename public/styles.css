@@ -11,8 +11,13 @@
   --accent: #1d4ed8;
   --accent-ink: #ffffff;
   --danger: #b42318;
+  --code-comment: #6b7280;
+  --code-keyword: #9333ea;
+  --code-string: #15803d;
+  --code-number: #c2410c;
   --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --page: min(1200px, 100% - 48px);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -25,6 +30,10 @@
     --accent: #f2f4f7;
     --accent-ink: #121417;
     --danger: #f97066;
+    --code-comment: #7d8590;
+    --code-keyword: #c792ea;
+    --code-string: #a5d6a7;
+    --code-number: #f2b880;
   }
 }
 
@@ -32,68 +41,87 @@
   box-sizing: border-box;
 }
 
-html,
-body {
-  height: 100%;
-}
-
 body {
   margin: 0;
-  display: flex;
-  flex-direction: column;
   background: var(--bg);
   color: var(--text);
-  font: 14px/1.4 var(--sans);
+  font: 15px/1.5 var(--sans);
 }
 
-/* --- Top bar ------------------------------------------------------------ */
+/* Every section shares the same centred column. */
+body > * {
+  width: var(--page);
+  margin-inline: auto;
+}
 
-.topbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px 24px;
-  padding: 16px 24px 12px;
+var {
+  font-style: italic;
+  font-family: Georgia, serif;
+}
+
+/* --- Title ---------------------------------------------------------------- */
+
+.hero {
+  padding: 48px 0 24px;
 }
 
 h1 {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 600;
+  margin: 0 0 10px;
+  font-size: clamp(34px, 6vw, 56px);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
 }
 
-form {
+.hero p {
+  max-width: 62ch;
+  margin: 0;
+  color: var(--muted);
+  font-size: 17px;
+  text-wrap: pretty;
+}
+
+/* --- Controls ------------------------------------------------------------- */
+
+.panel {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 10px;
-  margin: 0;
+  gap: 20px 28px;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
 }
 
-label {
+.group {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.group-label {
+  padding: 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 500;
 }
 
 input,
-select,
 button {
-  height: 34px;
-  padding: 0 10px;
+  height: 38px;
+  padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--bg);
   color: var(--text);
   font: inherit;
-  font-size: 14px;
 }
 
 input {
-  width: 120px;
   font-family: var(--mono);
 }
 
@@ -112,11 +140,11 @@ button:hover {
 }
 
 button.primary {
+  min-width: 110px;
   border-color: var(--accent);
   background: var(--accent);
   color: var(--accent-ink);
   font-weight: 600;
-  padding: 0 18px;
 }
 
 button.primary:hover {
@@ -137,63 +165,146 @@ button.primary:hover {
   white-space: nowrap;
 }
 
-/* --- Toolbar: presets, go to, zoom ---------------------------------------- */
-
-.toolbar {
+.n-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 16px;
-  padding: 0 24px 8px;
+  gap: 8px;
 }
 
-.presets,
-.zoom {
+#n {
+  width: 130px;
+  font-size: 16px;
+}
+
+.presets {
   display: flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 
 .presets button {
-  height: 28px;
+  height: 30px;
   padding: 0 9px;
+  color: var(--muted);
   font-family: var(--mono);
   font-size: 12px;
+}
+
+.presets button[aria-pressed='true'] {
+  border-color: var(--text);
+  color: var(--text);
+}
+
+/* Segmented control: radio buttons drawn as one pill with a sliding choice. */
+.segmented {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.segmented label {
+  position: relative;
+}
+
+.segmented input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.segmented span {
+  display: block;
+  padding: 6px 14px;
+  border-radius: 7px;
   color: var(--muted);
+  font-size: 14px;
+  white-space: nowrap;
+  transition: background-color 0.15s, color 0.15s;
 }
 
-.jump {
+.segmented input:checked + span {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 500;
+}
+
+.segmented input:not(:checked):hover + span {
+  color: var(--text);
+}
+
+.segmented input:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+fieldset:disabled {
+  opacity: 0.45;
+}
+
+fieldset:disabled input {
+  cursor: not-allowed;
+}
+
+.show {
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
   margin-left: auto;
-  gap: 6px;
-}
-
-.jump input {
-  width: 150px;
-}
-
-.zoom button {
-  min-width: 34px;
 }
 
 #status {
   margin: 0;
-  padding: 0 24px 10px;
   color: var(--muted);
   font-size: 13px;
+}
+
+#status .time {
+  white-space: nowrap;
+  color: var(--text);
+  font-family: var(--mono);
+  font-weight: 600;
 }
 
 #status.error {
   color: var(--danger);
 }
 
-/* --- The table ---------------------------------------------------------- */
+/* --- Toolbar and table ------------------------------------------------------ */
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px 16px;
+  padding: 20px 0 10px;
+}
+
+.jump,
+.zoom {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+}
+
+.jump input {
+  width: 160px;
+}
+
+.zoom button {
+  min-width: 38px;
+}
 
 #stage {
   position: relative;
-  flex: 1;
-  min-height: 240px;
-  margin: 0 24px;
+  height: min(72vh, 820px);
+  min-height: 320px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 12px;
   overflow: hidden;
 }
 
@@ -252,28 +363,107 @@ canvas.dragging {
   }
 }
 
-/* --- Footer --------------------------------------------------------------- */
+#info {
+  margin-top: 10px;
+  margin-bottom: 0;
+  min-height: 1.5em;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 13px;
+}
 
-.readout {
+/* --- Code ------------------------------------------------------------------- */
+
+.code {
+  padding: 56px 0 8px;
+}
+
+h2 {
+  margin: 0 0 6px;
+  font-size: 28px;
+  letter-spacing: -0.01em;
+}
+
+.code > p {
+  margin: 0 0 18px;
+  color: var(--muted);
+}
+
+.tabs {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 10px 24px 14px;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.tabs button {
+  height: 34px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.tabs button[aria-selected='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.code-pane {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.code-note {
+  margin: 0;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  text-wrap: pretty;
+}
+
+pre {
+  margin: 0;
+  padding: 18px;
+  overflow-x: auto;
+  font: 13px/1.6 var(--mono);
+  tab-size: 2;
+}
+
+.tok-comment {
+  color: var(--code-comment);
+  font-style: italic;
+}
+
+.tok-keyword {
+  color: var(--code-keyword);
+}
+
+.tok-string {
+  color: var(--code-string);
+}
+
+.tok-number {
+  color: var(--code-number);
+}
+
+.code-file {
+  display: block;
+  padding: 10px 18px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font: 12px var(--mono);
+}
+
+.site-footer {
+  padding: 32px 0 40px;
   color: var(--muted);
   font-size: 13px;
 }
 
-#info {
-  margin: 0;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  font-family: var(--mono);
-  font-size: 12px;
-}
-
-.readout a {
-  flex-shrink: 0;
+.site-footer a,
+.code-file {
   color: var(--muted);
 }
 
@@ -284,25 +474,25 @@ canvas.dragging {
 }
 
 @media (max-width: 720px) {
-  .topbar,
-  .toolbar,
-  #status,
-  .readout {
-    padding-left: 12px;
-    padding-right: 12px;
+  :root {
+    --page: calc(100% - 24px);
   }
 
-  #stage {
-    margin: 0 12px;
-    min-height: 60dvh;
+  .hero {
+    padding-top: 28px;
   }
 
-  .jump {
+  .show {
     margin-left: 0;
   }
 
-  .readout {
-    flex-direction: column;
+  .segmented span {
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+
+  #stage {
+    height: 62dvh;
   }
 }
 

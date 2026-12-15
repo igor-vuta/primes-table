@@ -8,6 +8,7 @@ import { parseOptions, parseRangeOptions } from '../parseOptions.js';
 
 const PUBLIC_DIR = fileURLToPath(new URL('../../public/', import.meta.url));
 const PRIMES_DIR = fileURLToPath(new URL('../primes/', import.meta.url));
+const TABLE_DIR = fileURLToPath(new URL('../table/', import.meta.url));
 
 const CONTENT_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -30,14 +31,15 @@ const CONTENT_TYPES = {
  *
  * The prime modules in src/primes are also served at /primes/, so the page
  * can run the very same code in a Web Worker when there is no server
- * (on GitHub Pages).
+ * (on GitHub Pages). src/table is served at /table/ so the page can show its code.
  *
  * @param {object} [options]
  * @param {string} [options.publicDir] folder of static files to serve at /
  * @param {string} [options.primesDir] folder of prime modules to serve at /primes/
+ * @param {string} [options.tableDir] folder of the table formatter to serve at /table/
  * @returns {import('node:http').Server}
  */
-export function createApp({ publicDir = PUBLIC_DIR, primesDir = PRIMES_DIR } = {}) {
+export function createApp({ publicDir = PUBLIC_DIR, primesDir = PRIMES_DIR, tableDir = TABLE_DIR } = {}) {
   return createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
 
@@ -54,6 +56,9 @@ export function createApp({ publicDir = PUBLIC_DIR, primesDir = PRIMES_DIR } = {
     }
     if (url.pathname.startsWith('/primes/')) {
       return serveStatic(primesDir, url.pathname.slice('/primes'.length), res);
+    }
+    if (url.pathname.startsWith('/table/')) {
+      return serveStatic(tableDir, url.pathname.slice('/table'.length), res);
     }
     return serveStatic(publicDir, url.pathname, res);
   });

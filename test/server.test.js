@@ -113,6 +113,13 @@ describe('web server', () => {
     assert.equal((await fetch(`${baseUrl}/api/primes/range?start=x&count=1`)).status, 400);
   });
 
+  it('serves the table formatter at /table/ for the code section', async () => {
+    const res = await fetch(`${baseUrl}/table/formatTable.js`);
+    assert.equal(res.status, 200);
+    assert.match(await res.text(), /export function\* formatTableLines/);
+    assert.equal((await fetch(`${baseUrl}/table/../server/app.js`)).status, 404);
+  });
+
   it('serves the prime modules at /primes/ for the browser', async () => {
     const res = await fetch(`${baseUrl}/primes/index.js`);
     assert.equal(res.status, 200);
