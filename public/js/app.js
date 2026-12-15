@@ -144,12 +144,12 @@ function startTable(newSource) {
   source = newSource;
   renderer.setSource(source);
   const { width, height } = bodySize();
-  const fit = fitCellSize(source.n, width, height);
+  // Fill the width of the window: small tables get big cells, big ones start readable.
   view = clampView({
     n: source.n,
     width,
     height,
-    cellSize: Math.min(Math.max(fit, READABLE_CELL_SIZE), 96),
+    cellSize: Math.max(fitCellSize(source.n, width, Infinity), READABLE_CELL_SIZE),
     offsetX: 0,
     offsetY: 0,
   });
@@ -190,10 +190,29 @@ function loadVisiblePrimes() {
   updateLoading();
 }
 
+// The loader shows how long the current computation has been running, because
+// a jump deep into a huge table (say the trillionth prime) takes several seconds.
+let busySince = 0;
+let loadingTimer = 0;
+
 function updateLoading() {
   const busy = listPending || Boolean(source?.isLoading());
+  if (busy && !busySince) {
+    busySince = performance.now();
+    loadingTimer = setInterval(renderLoadingText, 250);
+  } else if (!busy && busySince) {
+    busySince = 0;
+    clearInterval(loadingTimer);
+  }
   loading.hidden = !busy;
-  loadingText.textContent = listPending ? 'Generating primes…' : 'Finding primes by position…';
+  if (busy) renderLoadingText();
+}
+
+function renderLoadingText() {
+  const seconds = (performance.now() - busySince) / 1000;
+  const what = listPending ? `Generating ${input.value.trim()} primes` : 'Counting primes to find these positions';
+  const hint = !listPending && source.n > 1e10 && seconds > 1.5 ? ' · huge N: up to ~30 s' : '';
+  loadingText.textContent = `${what}… ${seconds.toFixed(1)} s${hint}`;
 }
 
 new ResizeObserver(() => {
@@ -231,7 +250,16 @@ canvas.addEventListener(
   (event) => {
     if (!view) return;
     event.preventDefault();
-    zoomBy(Math.exp(-event.deltaY * 0.002), bodyPoint(event));
+    // A trackpad pinch arrives as a wheel event with ctrlKey set (as does Ctrl/⌘ + mouse wheel):
+    // that zooms. A two-finger swipe or a plain mouse wheel moves the table.
+    if (event.ctrlKey || event.metaKey) {
+      zoomBy(Math.exp(-event.deltaY * 0.01), bodyPoint(event));
+    } else {
+      const lines = event.deltaMode === 1 ? 16 : 1; // some mice report lines, not pixels
+      const dx = event.shiftKey && !event.deltaX ? event.deltaY : event.deltaX;
+      const dy = event.shiftKey && !event.deltaX ? 0 : event.deltaY;
+      update(panBy(view, -dx * lines, -dy * lines));
+    }
   },
   { passive: false },
 );
@@ -345,7 +373,7 @@ $('#zoom-fit').addEventListener('click', fitAll);
 function describeHover() {
   if (!hover || !source) {
     infoText.textContent = source
-      ? 'Hover a cell to see its product · scroll or pinch to zoom · drag to move'
+      ? 'Hover a cell to see its product · swipe or drag to move · pinch or ⌘/Ctrl + scroll to zoom'
       : 'Enter N and press Generate';
     return;
   }
