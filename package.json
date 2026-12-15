@@ -1,0 +1,20 @@
+{
+  "name": "primes-table",
+  "version": "1.0.0",
+  "description": "Generates a multiplication table of the first N prime numbers, viewable in an interactive web page or the console.",
+  "type": "module",
+  "main": "src/primes/index.js",
+  "bin": {
+    "primes-table": "src/cli.js"
+  },
+  "scripts": {
+    "start": "node src/server/index.js",
+    "cli": "node src/cli.js",
+    "test": "node --test",
+    "coverage": "node --test --experimental-test-coverage --test-coverage-exclude=test/**"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT"
+}
