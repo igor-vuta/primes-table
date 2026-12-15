@@ -20,11 +20,14 @@ export function firstNPrimes(n) {
   return primes;
 }
 
-/** True if no known prime up to sqrt(candidate) divides it. */
+/**
+ * True if no known prime up to sqrt(candidate) divides it.
+ * The loop always ends: the last prime found is bigger than sqrt(candidate)
+ * (by Bertrand's postulate there is always a prime between k and 2k).
+ */
 function isPrimeGiven(candidate, primes) {
-  for (const p of primes) {
-    if (p * p > candidate) return true;
-    if (candidate % p === 0) return false;
+  for (let i = 0; primes[i] * primes[i] <= candidate; i++) {
+    if (candidate % primes[i] === 0) return false;
   }
   return true;
 }
