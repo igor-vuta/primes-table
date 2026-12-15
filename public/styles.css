@@ -17,7 +17,9 @@
   --code-number: #c2410c;
   --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --page: min(1200px, 100% - 48px);
+  --page: min(1400px, 100% - 48px);
+  --control: 40px;
+  --side: 288px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -26,9 +28,9 @@
     --panel: #181b20;
     --line: #272b33;
     --text: #e8eaee;
-    --muted: #8a919c;
-    --accent: #f2f4f7;
-    --accent-ink: #121417;
+    --muted: #9aa1ac;
+    --accent: #7fd6bc;
+    --accent-ink: #0e1513;
     --danger: #f97066;
     --code-comment: #7d8590;
     --code-keyword: #c792ea;
@@ -62,35 +64,67 @@ var {
 /* --- Title ---------------------------------------------------------------- */
 
 .hero {
-  padding: 48px 0 24px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  gap: 8px 24px;
+  padding: 28px 0 20px;
 }
 
 h1 {
-  margin: 0 0 10px;
-  font-size: clamp(34px, 6vw, 56px);
+  margin: 0;
+  font-size: clamp(36px, 5vw, 52px);
   line-height: 1.05;
   letter-spacing: -0.02em;
 }
 
 .hero p {
-  max-width: 62ch;
+  grid-column: 1 / -1;
   margin: 0;
   color: var(--muted);
-  font-size: 17px;
+  font-size: 16px;
   text-wrap: pretty;
 }
 
-/* --- Controls ------------------------------------------------------------- */
-
-.panel {
+.hero nav {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 20px 28px;
-  padding: 18px 20px;
+  gap: 4px;
+}
+
+.hero nav a {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control);
+  padding: 0 12px;
+  border-radius: 8px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.hero nav a:hover {
+  background: var(--panel);
+  text-decoration: underline;
+}
+
+/* --- Workbench: settings on the left, the table on the right ---------------- */
+
+.workbench {
+  display: grid;
+  grid-template-columns: var(--side) minmax(0, 1fr);
+  gap: 20px;
+  /* The title and the whole table fit on one screen. */
+  height: clamp(500px, 100dvh - 176px, 900px);
+}
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 18px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--panel);
+  overflow-y: auto;
 }
 
 .group {
@@ -105,14 +139,17 @@ h1 {
 
 .group-label {
   padding: 0;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+legend.group-label {
+  margin-bottom: 8px;
 }
 
 input,
 button {
-  height: 38px;
+  height: var(--control);
   padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -123,6 +160,7 @@ button {
 
 input {
   font-family: var(--mono);
+  font-size: 16px; /* below 16px iOS zooms the page in on focus */
 }
 
 input[aria-invalid='true'] {
@@ -132,15 +170,25 @@ input[aria-invalid='true'] {
 button {
   cursor: pointer;
   touch-action: manipulation;
-  transition: background-color 0.15s;
+  transition: background-color 0.15s, border-color 0.15s;
 }
 
-button:hover {
-  background: var(--panel);
+button:hover:not(:disabled) {
+  border-color: var(--muted);
 }
 
-button.primary {
-  min-width: 110px;
+button:active:not(:disabled) {
+  background: var(--line);
+}
+
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+button.primary,
+button.primary:active:not(:disabled) {
+  padding: 0 20px;
   border-color: var(--accent);
   background: var(--accent);
   color: var(--accent-ink);
@@ -148,7 +196,7 @@ button.primary {
 }
 
 button.primary:hover {
-  opacity: 0.9;
+  filter: brightness(1.1);
 }
 
 :focus-visible {
@@ -156,111 +204,21 @@ button.primary:hover {
   outline-offset: 2px;
 }
 
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
 .n-row {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
   gap: 8px;
 }
 
 #n {
-  width: 130px;
-  font-size: 16px;
-}
-
-.presets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.presets button {
-  height: 30px;
-  padding: 0 9px;
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 12px;
-}
-
-.presets button[aria-pressed='true'] {
-  border-color: var(--text);
-  color: var(--text);
-}
-
-/* Segmented control: radio buttons drawn as one pill with a sliding choice. */
-.segmented {
-  display: inline-flex;
-  padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--bg);
-}
-
-.segmented label {
-  position: relative;
-}
-
-.segmented input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  margin: 0;
-  cursor: pointer;
-}
-
-.segmented span {
-  display: block;
-  padding: 6px 14px;
-  border-radius: 7px;
-  color: var(--muted);
-  font-size: 14px;
-  white-space: nowrap;
-  transition: background-color 0.15s, color 0.15s;
-}
-
-.segmented input:checked + span {
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-weight: 500;
-}
-
-.segmented input:not(:checked):hover + span {
-  color: var(--text);
-}
-
-.segmented input:focus-visible + span {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-fieldset:disabled {
-  opacity: 0.45;
-}
-
-fieldset:disabled input {
-  cursor: not-allowed;
-}
-
-.show {
-  flex-direction: row;
-  align-items: center;
-  gap: 14px;
-  margin-left: auto;
+  flex: 1;
+  min-width: 0;
 }
 
 #status {
+  min-height: 3em;
   margin: 0;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 #status .time {
@@ -274,73 +232,206 @@ fieldset:disabled input {
   color: var(--danger);
 }
 
-/* --- Toolbar and table ------------------------------------------------------ */
+.presets {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.presets button {
+  padding: 0;
+  font-family: var(--mono);
+  font-size: 14px;
+}
+
+.presets button[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  font-weight: 600;
+}
+
+/* Segmented control: radio buttons drawn as one row of equal choices. */
+.segmented {
+  display: flex;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.segmented label {
+  position: relative;
+  flex: 1;
+}
+
+.segmented input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.segmented span {
+  display: grid;
+  place-items: center;
+  height: 36px;
+  border-radius: 7px;
+  font-size: 14px;
+  white-space: nowrap;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.segmented input:checked + span {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.segmented input:not(:checked):hover + span {
+  background: var(--panel);
+}
+
+.segmented input:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+fieldset:disabled .segmented {
+  opacity: 0.45;
+}
+
+fieldset:disabled input {
+  cursor: not-allowed;
+}
+
+.note {
+  margin: -12px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* --- Table card ------------------------------------------------------------- */
+
+.table-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
 
 .toolbar {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 10px 16px;
-  padding: 20px 0 10px;
+  align-items: center;
+  gap: 10px 20px;
+  padding: 8px 8px 8px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+/* Two lines, the product on its own so that it is never cut short. */
+#info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  min-height: 46px; /* same height empty or filled: the table must not jump */
+  margin: 0;
+  line-height: 22px;
+}
+
+#info-factors {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+#info-product {
+  overflow-wrap: anywhere;
+  font-family: var(--mono);
+  font-size: 18px;
+}
+
+#info.empty #info-product {
+  display: none;
 }
 
 .jump,
 .zoom {
   display: flex;
+  align-items: center;
   gap: 6px;
   margin: 0;
 }
 
+.jump[hidden] {
+  display: none;
+}
+
+.jump label {
+  color: var(--muted);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
 .jump input {
-  width: 160px;
+  width: 96px;
 }
 
 .zoom button {
-  min-width: 38px;
+  min-width: var(--control);
 }
 
 #stage {
   position: relative;
-  height: min(72vh, 820px);
-  min-height: 320px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  overflow: hidden;
+  flex: 1;
+  min-height: 0;
 }
 
 canvas {
   position: absolute;
   inset: 0;
   display: block;
-  cursor: crosshair;
-  touch-action: none;
+  cursor: pointer;
   user-select: none;
+  -webkit-user-select: none;
 }
 
-canvas:focus-visible {
-  outline-offset: -2px;
+canvas.movable {
+  cursor: grab;
 }
 
 canvas.dragging {
   cursor: grabbing;
 }
 
+canvas:focus-visible {
+  outline-offset: -2px;
+}
+
 .loading {
   position: absolute;
-  top: 48px;
+  top: 50px;
   left: 50%;
   transform: translateX(-50%);
   display: inline-flex;
   align-items: center;
   gap: 10px;
+  max-width: calc(100% - 16px);
   padding: 8px 14px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: 10px;
   background: var(--bg);
   box-shadow: 0 6px 20px -8px rgba(0, 0, 0, 0.35);
-  font-size: 13px;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
   pointer-events: none;
 }
 
@@ -349,6 +440,7 @@ canvas.dragging {
 }
 
 .spinner {
+  flex: none;
   width: 14px;
   height: 14px;
   border: 2px solid var(--line);
@@ -363,20 +455,10 @@ canvas.dragging {
   }
 }
 
-#info {
-  margin-top: 10px;
-  margin-bottom: 0;
-  min-height: 1.5em;
-  overflow-wrap: anywhere;
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 13px;
-}
-
 /* --- Code ------------------------------------------------------------------- */
 
 .code {
-  padding: 56px 0 8px;
+  padding: 56px 0 64px;
 }
 
 h2 {
@@ -390,26 +472,43 @@ h2 {
   color: var(--muted);
 }
 
+/* Same columns as the workbench: the list stays put while the code changes. */
+.code-layout {
+  display: grid;
+  grid-template-columns: var(--side) minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+
 .tabs {
+  position: sticky;
+  top: 20px;
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 14px;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .tabs button {
-  height: 34px;
-  font-size: 14px;
-  color: var(--muted);
+  flex: none;
+  height: 44px;
+  border-color: transparent;
+  background: transparent;
+  text-align: left;
+}
+
+.tabs button:hover {
+  background: var(--panel);
 }
 
 .tabs button[aria-selected='true'] {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
+  border-color: var(--line);
+  background: var(--panel);
+  color: var(--accent);
+  font-weight: 600;
 }
 
 .code-pane {
+  min-width: 0;
   border: 1px solid var(--line);
   border-radius: 12px;
   overflow: hidden;
@@ -424,16 +523,16 @@ h2 {
 }
 
 pre {
+  min-height: 420px;
   margin: 0;
   padding: 18px;
   overflow-x: auto;
-  font: 13px/1.6 var(--mono);
+  font: 14px/1.6 var(--mono);
   tab-size: 2;
 }
 
 .tok-comment {
   color: var(--code-comment);
-  font-style: italic;
 }
 
 .tok-keyword {
@@ -450,49 +549,137 @@ pre {
 
 .code-file {
   display: block;
-  padding: 10px 18px;
+  padding: 12px 18px;
   border-top: 1px solid var(--line);
   color: var(--muted);
-  font: 12px var(--mono);
-}
-
-.site-footer {
-  padding: 32px 0 40px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.site-footer a,
-.code-file {
-  color: var(--muted);
+  font: 13px var(--mono);
 }
 
 @media (pointer: fine) {
   html {
-    overscroll-behavior: none;
+    overscroll-behavior-x: none; /* a sideways swipe over the table must not go "back" */
   }
 }
 
-@media (max-width: 720px) {
+/* --- Narrow screens: one column, bigger targets ------------------------------- */
+
+@media (max-width: 860px) {
   :root {
     --page: calc(100% - 24px);
+    --control: 44px;
   }
 
   .hero {
-    padding-top: 28px;
+    padding: 16px 0 14px;
   }
 
-  .show {
-    margin-left: 0;
+  .hero p {
+    font-size: 15px;
   }
 
-  .segmented span {
-    padding: 6px 10px;
+  .hero nav a[href^='http'] {
+    display: none; /* every code tab links to GitHub */
+  }
+
+  .workbench {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    height: auto;
+  }
+
+  .controls {
+    gap: 12px;
+    padding: 12px;
+  }
+
+  /* Label and choice share a line. */
+  fieldset.group {
+    display: grid;
+    grid-template-columns: 104px 1fr;
+  }
+
+  fieldset.group legend {
+    float: left;
+    margin: 0;
+    line-height: 44px;
+  }
+
+  #status {
+    min-height: 1.5em;
+  }
+
+  .presets {
+    grid-template-columns: repeat(8, 1fr);
+    gap: 4px;
+  }
+
+  .presets button {
     font-size: 13px;
   }
 
+  .note {
+    margin: 0;
+  }
+
+  .toolbar {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px;
+  }
+
+  #info {
+    padding-left: 4px;
+  }
+
+  #info-product {
+    font-size: 16px;
+  }
+
+  .wide-only {
+    display: none;
+  }
+
+  /* With "Go to prime #" in the bar, the product gets a line of its own. */
+  .toolbar:has(.jump:not([hidden])) #info {
+    flex-basis: 100%;
+  }
+
+  .zoom {
+    margin-left: auto;
+  }
+
+  .jump input {
+    width: 64px;
+    padding: 0 8px;
+  }
+
   #stage {
-    height: 62dvh;
+    flex: none;
+    height: min(100vw, 64dvh);
+  }
+
+  .code-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .tabs {
+    position: static;
+    flex-direction: row;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  pre {
+    min-height: 0;
+    padding: 14px;
+    font-size: 13px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
   }
 }
 

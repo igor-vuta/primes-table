@@ -2,6 +2,7 @@
  * Canvas colours for the light and dark themes. The page follows the system
  * setting (prefers-color-scheme); styles.css holds the same colours for the HTML.
  *
+ * diagonal:     outline of the squares p², quieter than the hovered cell's ring
  * gradient:     heat-map stops from the smallest product to the largest
  * darkTextFrom: from this point on the gradient, cell text switches to dark ink
  * lift:         how much the crosshair brightens (or darkens) heat-map pixels
@@ -11,9 +12,10 @@ export const THEMES = {
     frame: '#ffffff',
     panel: '#f6f7f9',
     divider: '#e3e6eb',
-    headerText: '#5b6472',
+    headerText: '#374151',
     accent: '#1d4ed8',
     accentInk: '#ffffff',
+    diagonal: 'rgba(29, 78, 216, 0.55)',
     lightInk: '#ffffff',
     darkInk: '#111827',
     crosshair: 'rgba(29, 78, 216, 0.08)',
@@ -31,9 +33,10 @@ export const THEMES = {
     frame: '#121417',
     panel: '#181b20',
     divider: '#272b33',
-    headerText: '#8a919c',
-    accent: '#f2f4f7',
-    accentInk: '#121417',
+    headerText: '#b4bac4',
+    accent: '#7fd6bc',
+    accentInk: '#0e1513',
+    diagonal: 'rgba(127, 214, 188, 0.6)',
     lightInk: 'rgba(255, 255, 255, 0.92)',
     darkInk: '#0e1513',
     crosshair: 'rgba(255, 255, 255, 0.08)',

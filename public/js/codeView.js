@@ -119,7 +119,10 @@ export function showCode(section) {
   const select = async (index) => {
     current = index;
     const snippet = SNIPPETS[index];
-    [...tabs.children].forEach((tab, i) => tab.setAttribute('aria-selected', String(i === index)));
+    [...tabs.children].forEach((tab, i) => {
+      tab.setAttribute('aria-selected', String(i === index));
+      tab.tabIndex = i === index ? 0 : -1; // Tab enters the list once; arrow keys move inside it
+    });
     note.textContent = snippet.note;
     link.textContent = `src/${snippet.file}`;
     link.href = REPO + snippet.file;
@@ -140,6 +143,14 @@ export function showCode(section) {
     tab.textContent = snippet.title;
     tab.addEventListener('click', () => select(i));
     tabs.append(tab);
+  });
+  tabs.addEventListener('keydown', (event) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const next = (current + step + SNIPPETS.length) % SNIPPETS.length;
+    select(next);
+    tabs.children[next].focus();
   });
   select(0);
 }

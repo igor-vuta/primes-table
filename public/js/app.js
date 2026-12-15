@@ -1,7 +1,20 @@
 import { TableRenderer } from './renderer.js';
 import { onThemeChange } from './theme.js';
 import { showCode } from './codeView.js';
-import { cellAt, clampView, exactProduct, compactNumber, fitCellSize, panBy, visibleRange, zoomAt } from './viewport.js';
+import {
+  MAX_CELL_SIZE,
+  cellAt,
+  cellWidth,
+  clampView,
+  compactNumber,
+  exactProduct,
+  fillAspect,
+  fitCellSize,
+  panBy,
+  showsWholeTable,
+  visibleRange,
+  zoomAt,
+} from './viewport.js';
 import { ListedPrimes, PositionalPrimes } from './primeSource.js';
 import { detectBackend } from './backends.js';
 import { parseN, shortN } from './parseN.js';
@@ -9,9 +22,15 @@ import { estimateNthPrime } from '../primes/nthPrime.js';
 import { DEFAULT_RANDOM_LIMIT } from '../primes/randomPrimes.js';
 import { MAX_LISTED_N, MAX_TABLE_N } from '../primes/limits.js';
 
+/** Cells this tall always have room for their number; a table that fits at MIN_FIT_SIZE opens whole. */
 const READABLE_CELL_SIZE = 64;
+const MIN_FIT_SIZE = 26;
+/** "Go to prime #" is only useful once a table is too long to take in at a glance. */
+const JUMP_FROM_N = 20;
+/** A press that moves less than this is a click, not a drag. */
+const CLICK_SLOP = 5;
 const ZOOM_STEP = 1.5;
-const PRESETS = [3, 10, 100, 10_000, 1_000_000, 1_000_000_000, 1_000_000_000_000];
+const PRESETS = [3, 10, 100, 1000, 10_000, 1_000_000, 1_000_000_000, 1_000_000_000_000];
 /** π(10^7): how many primes random mode can choose from. */
 const RANDOM_POOL_SIZE = 664_579;
 
@@ -23,7 +42,8 @@ const modeSelect = form.elements.mode;
 const algorithmSelect = form.elements.algorithm;
 const statusBox = $('#status');
 const statusText = $('#status-text');
-const infoText = $('#info-text');
+const infoFactors = $('#info-factors');
+const infoProduct = $('#info-product');
 const stage = $('#stage');
 const canvas = $('#table');
 const loading = $('#loading');
@@ -36,6 +56,10 @@ const fmt = (n) => n.toLocaleString('en-US');
 let source = null;
 let view = null;
 let hover = null;
+/** The clicked cell: its product stays in the toolbar when the pointer leaves. */
+let selected = null;
+/** True until the user moves or zooms: such a table is laid out again when the window changes. */
+let untouched = true;
 let frameRequested = false;
 let listPending = false;
 
@@ -58,19 +82,31 @@ function markPreset(n) {
   for (const chip of $('.presets').children) chip.setAttribute('aria-pressed', String(parseN(chip.textContent) === n));
 }
 
-// Random N always samples from sieved primes, so the algorithm choice applies to "First N" only.
-form.addEventListener('change', () => {
-  $('#algorithm-group').disabled = modeSelect.value === 'random';
+// Choosing an option applies it at once; only a typed N waits for Enter or Show.
+form.addEventListener('change', (event) => {
+  if (event.target.type === 'radio') form.requestSubmit();
 });
+
+/** Turns the algorithm choice off, and says why, where it has no effect. */
+function updateAlgorithmChoice(n, mode) {
+  const note = $('#algorithm-note');
+  let reason = '';
+  if (mode === 'random') reason = 'Random primes are always picked from the sieve.';
+  else if (n > MAX_LISTED_N) reason = 'Above 1M, primes are found by position, only where you look.';
+  $('#algorithm-group').disabled = Boolean(reason);
+  note.textContent = reason;
+  note.hidden = !reason;
+}
 
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
   const n = parseN(input.value);
   const mode = modeSelect.value;
   const error = validate(n, mode);
+  updateAlgorithmChoice(n, mode);
   input.setAttribute('aria-invalid', String(Boolean(error)));
   if (error) {
-    input.focus();
+    if (document.activeElement?.type !== 'radio') input.focus();
     return showError(error);
   }
   saveToUrl({ n: input.value.trim(), mode, algorithm: algorithmSelect.value });
@@ -117,9 +153,7 @@ function showListed({ primes, elapsedMs, mode, algorithm }, backend) {
 
 /** N beyond a million: primes are found by position, only for what is on screen. */
 function showPositional(n, backend) {
-  modeSelect.value = 'first';
-  $('#algorithm-group').disabled = false;
-  setStatus(`${fmt(n)} primes, found by position as you look around`, null, backend);
+  setStatus(`${fmt(n)} primes, found as you look around`, null, backend);
   const positional = new PositionalPrimes({
     n,
     estimate: estimateNthPrime,
@@ -147,20 +181,24 @@ function setStatus(text, time, backend) {
 function startTable(newSource) {
   source = newSource;
   renderer.setSource(source);
-  const { width, height } = bodySize();
-  // Fill the width of the window: small tables get big cells, big ones start readable.
-  view = clampView({
-    n: source.n,
-    width,
-    height,
-    cellSize: Math.max(fitCellSize(source.n, width, Infinity), READABLE_CELL_SIZE),
-    offsetX: 0,
-    offsetY: 0,
-  });
+  $('#jump').hidden = source.n <= JUMP_FROM_N;
+  $('#jump-to').value = '';
+  view = openingView();
+  untouched = true;
   hover = null;
+  selected = null;
   describeHover();
   updateLoading();
   requestDraw();
+}
+
+/** A table that can be read whole is shown whole; a bigger one opens at its top-left corner. */
+function openingView() {
+  const { width, height } = bodySize();
+  const aspect = fillAspect(width, height);
+  const fit = fitCellSize(source.n, width, height, aspect);
+  const cellSize = fit >= MIN_FIT_SIZE ? fit : READABLE_CELL_SIZE;
+  return clampView({ n: source.n, width, height, aspect, cellSize, offsetX: 0, offsetY: 0 });
 }
 
 // --- Drawing ----------------------------------------------------------------
@@ -180,15 +218,26 @@ function requestDraw() {
     frameRequested = false;
     if (!view) return;
     loadVisiblePrimes();
-    renderer.draw(view, hover, window.devicePixelRatio || 1);
+    updateZoomButtons();
+    renderer.draw(view, hover ?? selected, window.devicePixelRatio || 1);
   });
+}
+
+function updateZoomButtons() {
+  const whole = showsWholeTable(view);
+  $('#zoom-in').disabled = view.cellSize >= MAX_CELL_SIZE;
+  $('#zoom-out').disabled = whole;
+  $('#zoom-fit').disabled = whole;
+  // With the whole table on screen a finger has nothing to move, so it scrolls the page instead.
+  canvas.style.touchAction = whole ? 'pan-y' : 'none';
+  canvas.classList.toggle('movable', !whole);
 }
 
 /** For huge tables, ask for the exact primes on screen (once cells are big enough to matter). */
 function loadVisiblePrimes() {
   if (view.cellSize < 3) return;
   const rows = visibleRange(view.offsetY, view.cellSize, view.height, view.n);
-  const cols = visibleRange(view.offsetX, view.cellSize, view.width, view.n);
+  const cols = visibleRange(view.offsetX, cellWidth(view), view.width, view.n);
   source.request(rows.first, rows.last);
   source.request(cols.first, cols.last);
   updateLoading();
@@ -226,7 +275,7 @@ new ResizeObserver(() => {
   canvas.height = Math.round(rect.height * dpr);
   canvas.style.width = `${rect.width}px`;
   canvas.style.height = `${rect.height}px`;
-  if (view) view = clampView({ ...view, ...bodySize() });
+  if (view) view = untouched ? openingView() : clampView({ ...view, ...bodySize() });
   requestDraw();
 }).observe(stage);
 
@@ -243,6 +292,7 @@ function bodyPoint(event) {
 
 function update(nextView) {
   view = nextView;
+  untouched = false;
   requestDraw();
 }
 
@@ -253,16 +303,22 @@ canvas.addEventListener(
   'wheel',
   (event) => {
     if (!view) return;
-    event.preventDefault();
     // A trackpad pinch arrives as a wheel event with ctrlKey set (as does Ctrl/⌘ + mouse wheel):
     // that zooms. A two-finger swipe or a plain mouse wheel moves the table.
     if (event.ctrlKey || event.metaKey) {
+      event.preventDefault();
       zoomBy(Math.exp(-event.deltaY * 0.01), bodyPoint(event));
+      hoverAt(event);
     } else {
       const lines = event.deltaMode === 1 ? 16 : 1; // some mice report lines, not pixels
       const dx = event.shiftKey && !event.deltaX ? event.deltaY : event.deltaX;
       const dy = event.shiftKey && !event.deltaX ? 0 : event.deltaY;
-      update(panBy(view, -dx * lines, -dy * lines));
+      const next = panBy(view, -dx * lines, -dy * lines);
+      // At the table's edge (or when all of it is visible) the page scrolls as usual.
+      if (next.offsetX === view.offsetX && next.offsetY === view.offsetY) return;
+      event.preventDefault();
+      update(next);
+      hoverAt(event);
     }
   },
   { passive: false },
@@ -270,12 +326,13 @@ canvas.addEventListener(
 
 // One pointer drags; two pointers pinch-zoom around their midpoint.
 const pointers = new Map();
+let pressedAt = null;
 
 canvas.addEventListener('pointerdown', (event) => {
   if (!view) return;
   canvas.setPointerCapture(event.pointerId);
   pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-  canvas.classList.add('dragging');
+  pressedAt = pointers.size === 1 ? { x: event.clientX, y: event.clientY } : null;
 });
 
 canvas.addEventListener('pointermove', (event) => {
@@ -283,6 +340,13 @@ canvas.addEventListener('pointermove', (event) => {
   const previous = pointers.get(event.pointerId);
   if (previous) {
     const current = { x: event.clientX, y: event.clientY };
+    if (pressedAt) {
+      // Ignore the tremble of a click, so that selecting a cell doesn't nudge the table.
+      if (Math.hypot(current.x - pressedAt.x, current.y - pressedAt.y) < CLICK_SLOP) return;
+      pressedAt = null;
+      canvas.classList.add('dragging');
+    }
+    untouched = false;
     if (pointers.size === 1) {
       view = panBy(view, current.x - previous.x, current.y - previous.y);
     } else if (pointers.size === 2) {
@@ -298,20 +362,34 @@ canvas.addEventListener('pointermove', (event) => {
     }
     pointers.set(event.pointerId, current);
   }
-  const { x, y } = bodyPoint(event);
-  const next = cellAt(view, x, y);
-  if (next?.row !== hover?.row || next?.col !== hover?.col) {
-    hover = next;
-    describeHover();
-  }
+  hoverAt(event);
   requestDraw();
 });
+
+/** Hovers the cell under the pointer, which also changes when the table moves beneath it. */
+function hoverAt(event) {
+  const { x, y } = bodyPoint(event);
+  const next = cellAt(view, x, y);
+  if (next?.row === hover?.row && next?.col === hover?.col) return;
+  hover = next;
+  describeHover();
+}
 
 const endPointer = (event) => {
   pointers.delete(event.pointerId);
   if (pointers.size === 0) canvas.classList.remove('dragging');
 };
-canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointerup', (event) => {
+  if (pressedAt && view) {
+    const { x, y } = bodyPoint(event);
+    selected = cellAt(view, x, y);
+    hover = event.pointerType === 'mouse' ? selected : null;
+    describeHover();
+    requestDraw();
+  }
+  pressedAt = null;
+  endPointer(event);
+});
 canvas.addEventListener('pointercancel', endPointer);
 canvas.addEventListener('pointerleave', () => {
   hover = null;
@@ -320,7 +398,11 @@ canvas.addEventListener('pointerleave', () => {
 });
 
 const goHome = () => view && update(clampView({ ...view, offsetX: 0, offsetY: 0 }));
-const fitAll = () => view && update(zoomAt(view, 0, 0, 0));
+const fitAll = () => {
+  if (!view) return;
+  const aspect = fillAspect(view.width, view.height);
+  update(clampView({ ...view, aspect, cellSize: 0 }));
+};
 
 canvas.addEventListener('keydown', (event) => {
   if (!view) return;
@@ -330,14 +412,25 @@ canvas.addEventListener('keydown', (event) => {
   else if (event.key === '+' || event.key === '=') zoomBy(ZOOM_STEP);
   else if (event.key === '-') zoomBy(1 / ZOOM_STEP);
   else if (event.key === 'Home') goHome();
-  else if (event.key === 'f' || event.key === 'F') fitAll();
+  else if (event.key === 'Escape') {
+    selected = null;
+    hover = null;
+    describeHover();
+    requestDraw();
+  } else if (event.key === 'f' || event.key === 'F') fitAll();
   else return;
   event.preventDefault();
 });
 
 canvas.addEventListener('dblclick', (event) => {
   if (!view) return;
-  zoomBy(event.shiftKey ? 1 / 8 : 8, bodyPoint(event));
+  // From the heat map, go straight to readable numbers; after that, one step at a time.
+  const factor = view.cellSize < MIN_FIT_SIZE ? READABLE_CELL_SIZE / view.cellSize : ZOOM_STEP;
+  const point = bodyPoint(event);
+  zoomBy(event.shiftKey ? 1 / factor : factor, point);
+  selected = cellAt(view, point.x, point.y); // now an exact cell, not the pixel that held thousands
+  hover = null;
+  describeHover();
 });
 
 /** "Go to prime #k": show the k-th prime's row and column, where the square k × k sits. */
@@ -354,33 +447,35 @@ $('#jump').addEventListener('submit', (event) => {
   }
   saveToUrl({ goto: jumpInput.value.trim() });
   const cellSize = Math.max(view.cellSize, READABLE_CELL_SIZE);
+  const width = cellWidth({ ...view, cellSize });
   const index = k - 1;
   update(
     clampView({
       ...view,
       cellSize,
-      offsetX: index * cellSize - view.width / 2 + cellSize / 2,
+      offsetX: index * width - view.width / 2 + width / 2,
       offsetY: index * cellSize - view.height / 2 + cellSize / 2,
     }),
   );
-  hover = { row: index, col: index };
+  selected = { row: index, col: index };
+  hover = null;
   describeHover();
-  canvas.focus();
 });
 
 $('#zoom-in').addEventListener('click', () => zoomBy(ZOOM_STEP));
 $('#zoom-out').addEventListener('click', () => zoomBy(1 / ZOOM_STEP));
 $('#zoom-fit').addEventListener('click', fitAll);
 
-/** Footer readout for the hovered cell: positions, primes and the exact product. */
+/** Toolbar readout for the hovered or clicked cell: positions, primes and the exact product. */
 function describeHover() {
-  if (!hover || !source) {
-    infoText.textContent = source
-      ? 'Hover a cell for its product · swipe to move · pinch to zoom'
-      : 'Enter N and press Show';
+  const cell = hover ?? selected;
+  $('#info').classList.toggle('empty', !cell);
+  if (!cell || !source) {
+    infoFactors.textContent = source ? 'Pick a cell for its product' : '';
+    infoProduct.textContent = '';
     return;
   }
-  const { row, col } = hover;
+  const { row, col } = cell;
   const a = source.get(row);
   const b = source.get(col);
   // For big tables, say which prime it is too: "7 (#4)" is the 4th prime.
@@ -392,10 +487,8 @@ function describeHover() {
       : `≈${compactNumber(source.approx(row) * source.approx(col))}`;
   const left = `${prime(a, row)}${position(row)}`;
   const right = `${prime(b, col)}${position(col)}`;
-  infoText.textContent =
-    row === col
-      ? `${left}² = ${product}`
-      : `${left} × ${right} = ${product}`;
+  infoFactors.textContent = row === col ? `${left} squared` : `${left} × ${right}`;
+  infoProduct.textContent = `= ${product}`;
 }
 
 showCode($('#code'));
@@ -420,13 +513,15 @@ async function restoreFromUrl() {
   if (params.has('n')) input.value = params.get('n');
   if (params.has('mode')) modeSelect.value = params.get('mode');
   if (params.has('algorithm')) algorithmSelect.value = params.get('algorithm');
-  $('#algorithm-group').disabled = modeSelect.value === 'random';
   form.requestSubmit();
   if (params.has('goto')) {
-    $('#jump-to').value = params.get('goto');
     // Wait for the table (and the backend) to be ready, then jump.
     await backendReady;
-    const waitForTable = () => (view ? $('#jump').requestSubmit() : requestAnimationFrame(waitForTable));
+    const waitForTable = () => {
+      if (!view) return requestAnimationFrame(waitForTable);
+      $('#jump-to').value = params.get('goto');
+      $('#jump').requestSubmit();
+    };
     waitForTable();
   }
 }
