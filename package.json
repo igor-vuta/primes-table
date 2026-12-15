@@ -1,7 +1,7 @@
 {
   "name": "primes-table",
   "version": "1.0.0",
-  "description": "Generates a multiplication table of the first N prime numbers, viewable in an interactive web page or the console.",
+  "description": "Multiplication table of the first N primes, from N = 1 to a trillion: an interactive zoomable web page and a console version.",
   "type": "module",
   "main": "src/primes/index.js",
   "bin": {
@@ -11,7 +11,8 @@
     "start": "node src/server/index.js",
     "cli": "node src/cli.js",
     "test": "node --test",
-    "coverage": "node --test --experimental-test-coverage --test-coverage-exclude=test/**"
+    "coverage": "node --test --experimental-test-coverage --test-coverage-exclude=test/**",
+    "build:pages": "node scripts/build-pages.js"
   },
   "engines": {
     "node": ">=20"
