@@ -4,10 +4,10 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApp } from '../src/server/app.js';
-import { MAX_N, parsePrimesQuery } from '../src/server/parsePrimesQuery.js';
+import { MAX_N, parseOptions } from '../src/parseOptions.js';
 
-describe('parsePrimesQuery', () => {
-  const parse = (query) => parsePrimesQuery(new URLSearchParams(query));
+describe('parseOptions', () => {
+  const parse = (query) => parseOptions(new URLSearchParams(query));
 
   it('accepts a whole number and fills in defaults', () => {
     assert.deepEqual(parse('n=10'), { options: { n: 10, mode: 'first', algorithm: 'sieve' } });

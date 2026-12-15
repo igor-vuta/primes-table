@@ -1,15 +1,15 @@
-import { ALGORITHMS, MODES } from '../primes/index.js';
+import { ALGORITHMS, MODES } from './primes/index.js';
 
 /** Large enough to be interesting, small enough that the JSON stays a few MB. */
 export const MAX_N = 1_000_000;
 
 /**
- * Turns the query string of GET /api/primes into options for generatePrimes.
+ * Validates user input (the web query string or CLI arguments) into options for generatePrimes.
  * Returns { options } on success or { error } with a message for the user.
  *
  * @param {URLSearchParams} params
  */
-export function parsePrimesQuery(params) {
+export function parseOptions(params) {
   const rawN = (params.get('n') ?? '').trim();
   if (!/^\d+$/.test(rawN)) {
     return { error: 'N must be a whole number, for example 10' };

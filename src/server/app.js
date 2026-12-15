@@ -4,7 +4,7 @@ import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
 import { generatePrimes } from '../primes/index.js';
-import { parsePrimesQuery } from './parsePrimesQuery.js';
+import { parseOptions } from '../parseOptions.js';
 
 const PUBLIC_DIR = fileURLToPath(new URL('../../public/', import.meta.url));
 
@@ -43,7 +43,7 @@ export function createApp({ publicDir = PUBLIC_DIR } = {}) {
 }
 
 function handlePrimes(params, res) {
-  const { options, error } = parsePrimesQuery(params);
+  const { options, error } = parseOptions(params);
   if (error) return sendJson(res, 400, { error });
 
   const start = performance.now();
