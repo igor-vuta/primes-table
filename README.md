@@ -12,25 +12,34 @@ $ npm run cli -- 3
 | 5 | 10 | 15 | 25 |
 ```
 
-There is a console version and a web page. The page lets you zoom and scroll the table,
-and works from N = 1 up to N = 10¹² (a trillion).
+The solution comes in two parts:
+
+| | Simple | Deep |
+|---|---|---|
+| Code | [`src/simple`](src/simple): ten small files | [`src/deep`](src/deep), [`src/server`](src/server), [`public/deep-page`](public/deep-page) |
+| What it does | Console table and web page for the first N primes | N up to 10¹² (a trillion), zoom, search, random primes |
+| Largest N | 100 on the page, 10,000 in the console | 10¹² |
+
+**The simple part is the answer to the exercise** and works without the rest. The page opens in
+it, and one button switches to deep mode, which builds on the same sieve.
 
 ## How to run it
 
 Needs Node.js 20 or newer. No `npm install` is needed: there are no dependencies.
 
 ```bash
-npm run cli -- 10      # console table
-npm start              # web page at http://localhost:3000
-npm test               # 143 tests
-npm run coverage       # coverage report
+npm run cli -- 10         # console table
+npm start                 # web page at http://localhost:3000
+npm test                  # all 161 tests
+npm run coverage:simple   # tests of the simple part; fails below 100% coverage
+npm run coverage          # coverage of everything in src/
 ```
 
-## The main code
+## The simple part
 
 ### Primes: Sieve of Eratosthenes
 
-[`src/primes/sieveOfEratosthenes.js`](src/primes/sieveOfEratosthenes.js)
+[`src/simple/sieveOfEratosthenes.js`](src/simple/sieveOfEratosthenes.js)
 
 Write down the numbers up to a limit, cross out the multiples of each prime, and what is left is
 prime. Only odd numbers are stored, and crossing out starts at p², since smaller multiples are
@@ -70,24 +79,21 @@ export function firstNPrimes(n) {
 
 ### Swapping the algorithm
 
-[`src/primes/index.js`](src/primes/index.js)
+[`src/simple/index.js`](src/simple/index.js)
 
 Every algorithm is a function `(n) => first n primes`. They sit in one registry, which the
-CLI (`--algorithm=trialDivision`), the API and the page all read. A new algorithm is one new
-file and one line here.
+CLI (`--algorithm=trialDivision`), both pages and the API all read. A new algorithm is one new
+file and one line here, plus a button on the page if it should be offered there.
 
 ```js
-export const ALGORITHMS = Object.freeze({
-  sieve: sieveOfEratosthenes,
-  trialDivision,
-});
+export const ALGORITHMS = Object.freeze({ sieve, trialDivision });
 ```
 
 Trial division is the second algorithm. The tests also use it to check the sieve.
 
 ### The table
 
-[`src/table/formatTable.js`](src/table/formatTable.js)
+[`src/simple/formatTable.js`](src/simple/formatTable.js)
 
 Each column is as wide as its largest number. That is always the last row, because the primes
 are sorted. Lines are produced one at a time, so the table is never held in memory.
@@ -109,15 +115,17 @@ export function* formatTableLines(primes) {
 }
 ```
 
-## The web page, and huge N
+The web page uses [`htmlTable.js`](src/simple/htmlTable.js), the same grid as an HTML table.
+
+## The deep part
 
 - **The table is never stored.** A cell is just `p[row] × p[col]`, and only the cells on screen
   are drawn on a `<canvas>`. Zoomed far out, each pixel is coloured by the product under it.
 - **Above a million**, listing every prime stops being practical, so the page asks for the primes
   at the positions on screen:
-  1. Count the primes below a point with π(x) ([`countPrimes.js`](src/primes/countPrimes.js),
+  1. Count the primes below a point with π(x) ([`countPrimes.js`](src/deep/countPrimes.js),
      Lucy Hedgehog's method).
-  2. Sieve the short window after it ([`segmentedSieve.js`](src/primes/segmentedSieve.js)).
+  2. Sieve the short window after it ([`segmentedSieve.js`](src/deep/segmentedSieve.js)).
 
   The 10⁹-th prime takes ~70 ms; the 10¹²-th takes ~10 s.
 - **Search** by index (`5`, or row and column `5 x 8`) or by prime (`11`, or `11 x 19`). Finding a
@@ -128,18 +136,20 @@ export function* formatTableLines(primes) {
 
 ## Tests
 
-- 143 tests on Node's built-in runner. The prime, table and server code in `src/` is covered
-  almost completely: every file is at 98% of lines or more.
-- The page's drawing and clicking code (`app.js`, `renderer.js`) has no unit tests. It was
-  checked by hand in Chrome and in Safari on an iPhone simulator.
+- 161 tests on Node's built-in runner.
+- **Simple part: 100% of lines, branches and functions.** CI fails if that drops.
+- Deep part: the prime and server code is at 98% of lines or more. The drawing and clicking code
+  (`app.js`, `renderer.js`) has no unit tests.
+- Both pages were checked by hand in Chrome and in Safari on an iPhone simulator.
 - The sieve is checked against trial division and against published values (π(10¹⁰), the
   10⁹-th prime), plus the exact output for N = 3.
-- [`test/performance.test.js`](test/performance.test.js) fails if generating primes gets slow.
+- [`test/simple/performance.test.js`](test/simple/performance.test.js) fails if generating primes gets slow.
 - CI runs them on Node 20 and 24.
 
 ## What I'm pleased with
 
-- The core is small and plain: one sieve, one formatter, one registry.
+- The simple part is small and plain: one sieve, one formatter, one registry, fully tested.
+- Deep mode is added on top without changing it.
 - Huge N works without storing the table or the primes, only what is on screen.
 - The same prime code runs in the CLI, the server and the browser.
 

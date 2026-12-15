@@ -3,7 +3,7 @@
 Plain and quiet: the table is the only colourful thing on the page.
 
 - **Themes:** light and dark, following the system setting (`prefers-color-scheme`).
-  The HTML colours live in `public/styles.css`; the canvas colours in `public/js/theme.js`. Keep them in step.
+  The HTML colours live in `public/theme.css`, shared by both pages; the canvas colours in `public/deep-page/theme.js`. Keep them in step.
 - **Cells:** a soft scale from the smallest product to the largest (pale to blue in light, grey to teal in dark).
 - **Layout:** title, then settings on the left and the table on the right, all on one screen. One column on a phone.
   A table that can be read whole opens whole, with cells stretched to fill the width.

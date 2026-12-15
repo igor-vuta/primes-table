@@ -1,0 +1,57 @@
+/* Colours and fonts for both pages. Light or dark follows the system;
+   deep-page/theme.js has the same colours for the canvas. */
+
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --panel: #f6f7f9;
+  --line: #e3e6eb;
+  --text: #111827;
+  --muted: #5b6472;
+  --accent: #1d4ed8;
+  --accent-ink: #ffffff;
+  --danger: #b42318;
+  --code-comment: #6b7280;
+  --code-keyword: #9333ea;
+  --code-string: #15803d;
+  --code-number: #c2410c;
+  --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121417;
+    --panel: #181b20;
+    --line: #272b33;
+    --text: #e8eaee;
+    --muted: #9aa1ac;
+    --accent: #7fd6bc;
+    --accent-ink: #0e1513;
+    --danger: #f97066;
+    --code-comment: #7d8590;
+    --code-keyword: #c792ea;
+    --code-string: #a5d6a7;
+    --code-number: #f2b880;
+  }
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Going from one mode to the other, the button turns into the note on the other page. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
+
+::view-transition-group(mode) {
+  animation-duration: 0.5s;
+}

@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Primes Table: deep mode</title>
+    <meta name="description" content="Multiplication table of the first N prime numbers, from N = 1 to a trillion." />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#121417" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="theme.css" />
+    <link rel="stylesheet" href="deep-page/styles.css" />
+    <script type="module" src="deep-page/app.js"></script>
+  </head>
+  <body>
+    <header class="hero">
+      <h1>Primes Table</h1>
+      <nav aria-label="Page">
+        <a id="simple-mode" class="back" href="index.html">Simple mode</a>
+        <a href="#code">How it works</a>
+        <a href="https://github.com/igor-vuta/primes-table">GitHub</a>
+      </nav>
+      <p class="mode-note">
+        <strong>You chose deep mode.</strong> N goes up to a trillion, the table zooms like a map, and you can search it by
+        index or prime.
+      </p>
+    </header>
+
+    <div class="workbench">
+      <form id="controls" class="controls" novalidate>
+        <div class="group">
+          <label for="n" class="group-label">How many primes (N)</label>
+          <div class="n-row">
+            <input id="n" name="n" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" value="10" title="Also accepts 10k, 1M, 1B, 1e12" required aria-describedby="status" />
+            <button class="primary" type="submit">Show</button>
+          </div>
+          <p id="status" role="status" aria-live="polite"><span id="status-text">Starting…</span></p>
+          <div class="presets" role="group" aria-label="Quick sizes"></div>
+        </div>
+
+        <fieldset>
+          <legend class="visually-hidden">Which primes</legend>
+          <div class="group choice">
+            <span class="group-label" aria-hidden="true">Which primes</span>
+            <div class="segmented">
+              <label><input type="radio" name="mode" value="first" checked /><span>First N</span></label>
+              <label><input type="radio" name="mode" value="random" /><span>Random N</span></label>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset id="algorithm-group">
+          <legend class="visually-hidden">Algorithm</legend>
+          <div class="group choice">
+            <span class="group-label" aria-hidden="true">Algorithm</span>
+            <div class="segmented">
+              <label title="Sieve of Eratosthenes"><input type="radio" name="algorithm" value="sieve" checked /><span>Sieve</span></label>
+              <label><input type="radio" name="algorithm" value="trialDivision" /><span>Trial division</span></label>
+            </div>
+          </div>
+        </fieldset>
+        <p id="algorithm-note" class="note" hidden></p>
+      </form>
+
+      <main id="table-card" class="table-card">
+        <div class="toolbar">
+          <p id="info" class="empty"><span id="info-factors"></span><strong id="info-product"></strong></p>
+          <form id="search" class="search" role="search" novalidate>
+            <div class="segmented" role="radiogroup" aria-label="Search by">
+              <label><input type="radio" name="by" value="index" checked /><span>Index</span></label>
+              <label><input type="radio" name="by" value="prime" /><span>Prime</span></label>
+            </div>
+            <input id="search-text" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Find a cell" aria-describedby="search-note" />
+            <button type="submit">Find</button>
+          </form>
+          <div class="zoom" role="group" aria-label="Zoom">
+            <button id="zoom-out" type="button" aria-label="Zoom out" title="Zoom out (−)">−</button>
+            <button id="zoom-in" type="button" aria-label="Zoom in" title="Zoom in (+)">+</button>
+            <button id="zoom-fit" type="button" title="Show the whole table (F)">Fit</button>
+          </div>
+          <button id="expand" type="button" aria-pressed="false">Full screen</button>
+        </div>
+        <p id="search-note" class="search-note" role="status" hidden></p>
+        <div id="stage">
+          <canvas
+            id="table"
+            tabindex="0"
+            aria-label="Prime multiplication table. Click a cell to keep its product on screen. Drag or use arrow keys to move, plus and minus to zoom, F to fit."
+          ></canvas>
+          <div id="loading" class="loading" hidden>
+            <span class="spinner" aria-hidden="true"></span>
+            <span id="loading-text">Computing…</span>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <section id="code" class="code" aria-labelledby="code-title">
+      <h2 id="code-title">How it works</h2>
+      <p>The key parts of the code, loaded from the same files this page runs.</p>
+      <div class="code-layout">
+        <div class="tabs" role="tablist" aria-label="Code"></div>
+        <div class="code-pane" role="tabpanel">
+          <p class="code-note"></p>
+          <div class="code-bar">
+            <a class="code-file" href="https://github.com/igor-vuta/primes-table"></a>
+            <button class="code-docs" type="button" aria-pressed="true">Comments</button>
+          </div>
+          <pre><code></code></pre>
+        </div>
+      </div>
+    </section>
+  </body>
+</html>

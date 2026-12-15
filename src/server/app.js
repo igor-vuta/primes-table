@@ -3,12 +3,12 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
-import { generatePrimes, locatePrime, primesFromPosition } from '../primes/index.js';
-import { parseOptions, parsePositionOptions, parseRangeOptions } from '../parseOptions.js';
+import { generatePrimes, locatePrime, primesFromPosition } from '../deep/index.js';
+import { parseOptions, parsePositionOptions, parseRangeOptions } from '../deep/parseOptions.js';
 
 const PUBLIC_DIR = fileURLToPath(new URL('../../public/', import.meta.url));
-const PRIMES_DIR = fileURLToPath(new URL('../primes/', import.meta.url));
-const TABLE_DIR = fileURLToPath(new URL('../table/', import.meta.url));
+const SIMPLE_DIR = fileURLToPath(new URL('../simple/', import.meta.url));
+const DEEP_DIR = fileURLToPath(new URL('../deep/', import.meta.url));
 
 const CONTENT_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -18,7 +18,7 @@ const CONTENT_TYPES = {
 };
 
 /**
- * The web app: serves the page in public/ and three JSON endpoints.
+ * The web app: serves the two pages in public/ and three JSON endpoints for the deep one.
  *
  *   GET /api/primes?n=10&mode=first&algorithm=sieve
  *   -> { n, mode, algorithm, elapsedMs, primes: [2, 3, 5, ...] }
@@ -32,17 +32,14 @@ const CONTENT_TYPES = {
  * Only primes are sent, never the N x N table: the browser multiplies cells
  * on demand, so responses stay O(N) (or O(count)) instead of O(N^2).
  *
- * The prime modules in src/primes are also served at /primes/, so the page
- * can run the very same code in a Web Worker when there is no server
- * (on GitHub Pages). src/table is served at /table/ so the page can show its code.
+ * src/simple and src/deep are also served, at /simple/ and /deep/: the pages
+ * run the very same code in the browser, and show it.
  *
  * @param {object} [options]
  * @param {string} [options.publicDir] folder of static files to serve at /
- * @param {string} [options.primesDir] folder of prime modules to serve at /primes/
- * @param {string} [options.tableDir] folder of the table formatter to serve at /table/
  * @returns {import('node:http').Server}
  */
-export function createApp({ publicDir = PUBLIC_DIR, primesDir = PRIMES_DIR, tableDir = TABLE_DIR } = {}) {
+export function createApp({ publicDir = PUBLIC_DIR } = {}) {
   return createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
 
@@ -60,11 +57,11 @@ export function createApp({ publicDir = PUBLIC_DIR, primesDir = PRIMES_DIR, tabl
     if (url.pathname === '/api/primes/position') {
       return handleJson(res, parsePositionOptions(url.searchParams), ({ value }) => locatePrime(value));
     }
-    if (url.pathname.startsWith('/primes/')) {
-      return serveStatic(primesDir, url.pathname.slice('/primes'.length), res);
+    if (url.pathname.startsWith('/simple/')) {
+      return serveStatic(SIMPLE_DIR, url.pathname.slice('/simple'.length), res);
     }
-    if (url.pathname.startsWith('/table/')) {
-      return serveStatic(tableDir, url.pathname.slice('/table'.length), res);
+    if (url.pathname.startsWith('/deep/')) {
+      return serveStatic(DEEP_DIR, url.pathname.slice('/deep'.length), res);
     }
     return serveStatic(publicDir, url.pathname, res);
   });

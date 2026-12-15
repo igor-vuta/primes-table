@@ -1,0 +1,788 @@
+/* The deep page. Plain and quiet: the table is the only colourful thing on it. */
+
+:root {
+  --page: min(1400px, 100% - 48px);
+  --control: 40px;
+  --side: 288px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.5 var(--sans);
+  -webkit-text-size-adjust: 100%; /* iPhones otherwise enlarge long lines, such as code */
+  text-size-adjust: 100%;
+}
+
+/* Every section shares the same centred column. */
+body > * {
+  width: var(--page);
+  margin-inline: auto;
+}
+
+var {
+  font-style: italic;
+  font-family: Georgia, serif;
+}
+
+/* --- Title ---------------------------------------------------------------- */
+
+.hero {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  gap: 8px 24px;
+  padding: 28px 0 20px;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(36px, 5vw, 52px);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+
+.hero p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--muted);
+  font-size: 16px;
+  text-wrap: pretty;
+}
+
+.hero nav {
+  display: flex;
+  gap: 4px;
+}
+
+.hero nav a {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control);
+  padding: 0 12px;
+  border-radius: 8px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.hero nav .back {
+  border: 1px solid var(--line);
+}
+
+/* Says which mode this is; the button on the simple page turns into it. */
+.hero .mode-note {
+  padding: 10px 14px;
+  border-left: 4px solid var(--accent);
+  border-radius: 8px;
+  background: var(--panel);
+  view-transition-name: mode;
+}
+
+.mode-note strong {
+  color: var(--text);
+}
+
+.hero nav a:hover {
+  background: var(--panel);
+  text-decoration: underline;
+}
+
+/* --- Workbench: settings on the left, the table on the right ---------------- */
+
+.workbench {
+  display: grid;
+  grid-template-columns: var(--side) minmax(0, 1fr);
+  gap: 20px;
+  /* The title and the whole table fit on one screen. */
+  height: clamp(500px, 100svh - 196px, 900px);
+}
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  overflow-y: auto;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.group-label {
+  padding: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* No layout on the fieldset or legend themselves: Safari treats them specially.
+   The legend is for screen readers; a plain span shows the same words. */
+fieldset {
+  position: relative;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+input,
+button {
+  height: var(--control);
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+input {
+  font-family: var(--mono);
+  font-size: 16px; /* below 16px iOS zooms the page in on focus */
+}
+
+input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+button {
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--muted);
+}
+
+button:active:not(:disabled) {
+  background: var(--line);
+}
+
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+button.primary,
+button.primary:active:not(:disabled) {
+  padding: 0 20px;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+button.primary:hover {
+  filter: brightness(1.1);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.n-row {
+  display: flex;
+  gap: 8px;
+}
+
+#n {
+  flex: 1;
+  min-width: 0;
+}
+
+#status {
+  min-height: 3em;
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+#status .time {
+  white-space: nowrap;
+  color: var(--text);
+  font-family: var(--mono);
+  font-weight: 600;
+}
+
+#status.error {
+  color: var(--danger);
+}
+
+.presets {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.presets button {
+  padding: 0;
+  font-family: var(--mono);
+  font-size: 14px;
+}
+
+.presets button[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  font-weight: 600;
+}
+
+/* Segmented control: radio buttons drawn as one row of equal choices. */
+.segmented {
+  display: flex;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.segmented label {
+  position: relative;
+  flex: 1;
+}
+
+.segmented input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.segmented span {
+  display: grid;
+  place-items: center;
+  height: 36px;
+  border-radius: 7px;
+  font-size: 14px;
+  white-space: nowrap;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.segmented input:checked + span {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.segmented input:not(:checked):hover + span {
+  background: var(--panel);
+}
+
+.segmented input:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+fieldset:disabled .segmented {
+  opacity: 0.45;
+}
+
+fieldset:disabled input {
+  cursor: not-allowed;
+}
+
+.note {
+  margin: -12px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* --- Table card ------------------------------------------------------------- */
+
+.table-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 20px;
+  padding: 8px 8px 8px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+/* Two lines, the product on its own so that it is never cut short. */
+#info {
+  flex: 1 1 240px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  min-height: 46px; /* same height empty or filled: the table must not jump */
+  margin: 0;
+  line-height: 22px;
+}
+
+#info-factors {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+#info-product {
+  overflow-wrap: anywhere;
+  font-family: var(--mono);
+  font-size: 18px;
+}
+
+#info.empty #info-product {
+  display: none;
+}
+
+.search,
+.zoom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+.search .segmented {
+  padding: 2px;
+}
+
+.search .segmented span {
+  height: calc(var(--control) - 6px);
+  padding: 0 10px;
+}
+
+.search > input {
+  width: 150px;
+}
+
+.search-note {
+  margin: 0;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 14px;
+}
+
+.search-note[hidden] {
+  display: none;
+}
+
+.search-note.error {
+  color: var(--danger);
+}
+
+.zoom button {
+  min-width: var(--control);
+}
+
+#stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+canvas.movable {
+  cursor: grab;
+}
+
+canvas.dragging {
+  cursor: grabbing;
+}
+
+canvas:focus-visible {
+  outline-offset: -2px;
+}
+
+.loading {
+  position: absolute;
+  top: 50px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 16px);
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  box-shadow: 0 6px 20px -8px rgba(0, 0, 0, 0.35);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.loading[hidden] {
+  display: none;
+}
+
+.spinner {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* --- Full screen: the same table card over the whole window ------------------- */
+
+body.expanded {
+  overflow: hidden;
+}
+
+.expanded .table-card {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  border: 0;
+  border-radius: 0;
+  background: var(--bg);
+}
+
+.expanded #stage {
+  flex: 1;
+  height: auto;
+}
+
+/* --- Code ------------------------------------------------------------------- */
+
+.code {
+  padding: 56px 0 64px;
+}
+
+h2 {
+  margin: 0 0 6px;
+  font-size: 28px;
+  letter-spacing: -0.01em;
+}
+
+.code > p {
+  margin: 0 0 18px;
+  color: var(--muted);
+}
+
+/* Same columns as the workbench: the list stays put while the code changes. */
+.code-layout {
+  display: grid;
+  grid-template-columns: var(--side) minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+
+.tabs {
+  position: sticky;
+  top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tabs button {
+  flex: none;
+  height: 44px;
+  border-color: transparent;
+  background: transparent;
+  text-align: left;
+}
+
+.tabs button:hover {
+  background: var(--panel);
+}
+
+.tabs button[aria-selected='true'] {
+  border-color: var(--line);
+  background: var(--panel);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.code-pane {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.code-note {
+  margin: 0;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  text-wrap: pretty;
+}
+
+.code-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 6px 6px 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.code-file {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font: 13px var(--mono);
+}
+
+.code-docs {
+  flex: none;
+  font-size: 14px;
+}
+
+.code-docs[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+pre {
+  min-height: 420px;
+  margin: 0;
+  padding: 18px;
+  overflow-x: auto;
+  font: 14px/1.6 var(--mono);
+  tab-size: 2;
+}
+
+/* One block per line of code, so a long line can wrap under its own indentation. */
+.line {
+  display: block;
+  min-height: 1.6em;
+}
+
+.hide-docs .doc {
+  display: none;
+}
+
+.tok-comment {
+  color: var(--code-comment);
+}
+
+.tok-keyword {
+  color: var(--code-keyword);
+}
+
+.tok-string {
+  color: var(--code-string);
+}
+
+.tok-number {
+  color: var(--code-number);
+}
+
+@media (pointer: fine) {
+  html {
+    overscroll-behavior-x: none; /* a sideways swipe over the table must not go "back" */
+  }
+}
+
+/* --- Narrow screens: one column, bigger targets ------------------------------- */
+
+@media (max-width: 860px) {
+  :root {
+    --page: calc(100% - 24px);
+    --control: 44px;
+  }
+
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 16px 0 14px;
+  }
+
+  .hero p {
+    font-size: 15px;
+  }
+
+  .hero nav a[href^='http'] {
+    display: none; /* every code tab links to GitHub */
+  }
+
+  .workbench {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    height: auto;
+  }
+
+  .controls {
+    gap: 12px;
+    padding: 12px;
+  }
+
+  /* Label and choice share a line. */
+  .choice {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .choice .group-label {
+    flex: none;
+    width: 104px;
+  }
+
+  .choice .segmented {
+    flex: 1;
+    min-width: 0;
+  }
+
+  #status {
+    min-height: 1.5em;
+  }
+
+  .presets {
+    grid-template-columns: repeat(8, 1fr);
+    gap: 4px;
+  }
+
+  .presets button {
+    font-size: 13px;
+  }
+
+  .note {
+    margin: 0;
+  }
+
+  .toolbar {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px;
+  }
+
+  #info {
+    padding-left: 4px;
+  }
+
+  #info-product {
+    font-size: 16px;
+  }
+
+  #info {
+    flex-basis: 100%;
+  }
+
+  /* On a phone the page keeps to the essentials; searching happens in the full-screen view. */
+  body:not(.expanded) .search {
+    display: none;
+  }
+
+  .search {
+    flex-basis: 100%;
+  }
+
+  .search > input {
+    flex: 1;
+    width: 0;
+  }
+
+  #expand {
+    margin-left: auto;
+  }
+
+  #stage {
+    flex: none;
+    /* svh, not dvh: dvh changes with every frame while the address bar slides away. */
+    height: min(100vw, 64svh);
+  }
+
+  .code-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  /* All the choices in view at once, rather than a strip that hides half of them. */
+  .tabs {
+    position: static;
+    flex-flow: row wrap;
+    gap: 8px;
+  }
+
+  .tabs button {
+    flex: 1 0 auto;
+    border-color: var(--line);
+    text-align: center;
+  }
+
+  .tabs button[aria-selected='true'] {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--accent-ink);
+  }
+
+  .code-note,
+  pre {
+    padding: 12px;
+  }
+
+  .code-bar {
+    padding-left: 12px;
+  }
+
+  pre {
+    min-height: 0;
+    font-size: 13px;
+  }
+
+  /* Long lines wrap instead of scrolling sideways, two characters deeper than they start. */
+  .line {
+    padding-left: calc((var(--indent) + 2) * 1ch);
+    text-indent: calc((var(--indent) + 2) * -1ch);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+
+  .spinner {
+    animation-duration: 2.4s;
+  }
+}

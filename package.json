@@ -3,15 +3,16 @@
   "version": "1.0.0",
   "description": "Multiplication table of the first N primes, from N = 1 to a trillion: an interactive zoomable web page and a console version.",
   "type": "module",
-  "main": "src/primes/index.js",
+  "main": "src/simple/index.js",
   "bin": {
-    "primes-table": "src/cli.js"
+    "primes-table": "src/simple/cli.js"
   },
   "scripts": {
     "start": "node src/server/index.js",
-    "cli": "node src/cli.js",
+    "cli": "node src/simple/cli.js",
     "test": "node --test",
     "coverage": "node --test --experimental-test-coverage --test-coverage-exclude=test/**",
+    "coverage:simple": "node --test --experimental-test-coverage --test-coverage-include=src/simple/** --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 test/simple/*.test.js",
     "build:pages": "node scripts/build-pages.js"
   },
   "engines": {
