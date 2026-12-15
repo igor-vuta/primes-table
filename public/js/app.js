@@ -57,7 +57,11 @@ form.addEventListener('submit', async (event) => {
   const mode = modeSelect.value;
   const error = validate(n, mode);
   input.setAttribute('aria-invalid', String(Boolean(error)));
-  if (error) return showError(error);
+  if (error) {
+    input.focus();
+    return showError(error);
+  }
+  saveToUrl({ n: input.value.trim(), mode, algorithm: algorithmSelect.value });
 
   const backend = await backendReady;
   if (n > MAX_LISTED_N) return showPositional(n, backend);
@@ -312,7 +316,11 @@ $('#jump').addEventListener('submit', (event) => {
   const k = parseN(jumpInput.value);
   const valid = Number.isSafeInteger(k) && k >= 1 && k <= view.n;
   jumpInput.setAttribute('aria-invalid', String(!valid));
-  if (!valid) return showError(`Go to: enter a prime number position from 1 to ${fmt(view.n)}`);
+  if (!valid) {
+    jumpInput.focus();
+    return showError(`Go to: enter a prime number position from 1 to ${fmt(view.n)}`);
+  }
+  saveToUrl({ goto: jumpInput.value.trim() });
   const cellSize = Math.max(view.cellSize, READABLE_CELL_SIZE);
   const index = k - 1;
   update(
@@ -359,5 +367,29 @@ function describeHover() {
       : `${left} × ${right} = ${product} · mirror cell outlined in gold`;
 }
 
-// Show the example table straight away.
-form.requestSubmit();
+// --- Shareable links: ?n=1T&mode=first&algorithm=sieve&goto=1T --------------
+
+function saveToUrl(changes) {
+  const params = new URLSearchParams(location.search);
+  if ('n' in changes) params.delete('goto'); // a new table starts at the top-left
+  for (const [key, value] of Object.entries(changes)) params.set(key, value);
+  history.replaceState(null, '', `?${params}`);
+}
+
+async function restoreFromUrl() {
+  const params = new URLSearchParams(location.search);
+  if (params.has('n')) input.value = params.get('n');
+  if (params.has('mode')) modeSelect.value = params.get('mode');
+  if (params.has('algorithm')) algorithmSelect.value = params.get('algorithm');
+  form.requestSubmit();
+  if (params.has('goto')) {
+    $('#jump-to').value = params.get('goto');
+    // Wait for the table (and the backend) to be ready, then jump.
+    await backendReady;
+    const waitForTable = () => (view ? $('#jump').requestSubmit() : requestAnimationFrame(waitForTable));
+    waitForTable();
+  }
+}
+
+// Show the table from the link, or the example table, straight away.
+restoreFromUrl();

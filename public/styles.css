@@ -205,6 +205,7 @@ input[aria-invalid='true'] {
 }
 
 button {
+  touch-action: manipulation;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -295,7 +296,7 @@ a.icon-button {
 }
 
 .jump input {
-  width: 160px;
+  width: 200px;
 }
 
 .toolbar {
@@ -389,6 +390,7 @@ a.icon-button {
 }
 
 canvas {
+  user-select: none;
   position: absolute;
   inset: 0;
   display: block;
@@ -494,6 +496,12 @@ canvas.dragging {
   background: linear-gradient(90deg, #202634, #2e5d68, #5c8f7a, #e8b04b);
 }
 
+@media (pointer: fine) {
+  html {
+    overscroll-behavior: none;
+  }
+}
+
 @media (max-width: 720px) {
   .topbar,
   .toolbar,
@@ -505,6 +513,29 @@ canvas.dragging {
   #stage {
     margin: 0 14px;
     min-height: 60dvh;
+  }
+
+  .topbar {
+    position: relative;
+  }
+
+  .topbar > .icon-button.ghost {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+  }
+
+  .jump {
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
+
+  .jump .control {
+    flex: 1;
+  }
+
+  .jump input {
+    width: 100%;
   }
 
   input {
