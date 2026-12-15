@@ -20,7 +20,7 @@ const SEGMENT_SIZE = 1 << 21;
 
 /**
  * Approximate value of the nth prime (Cipolla's asymptotic expansion).
- * Relative error is about 1e-5 at n = 1e9. Used to aim the exact search and
+ * Relative error is under 1e-5 at n = 1e9. Used to aim the exact search and
  * to colour zoomed-out views where exactness can't be seen anyway.
  *
  * @param {number} n position, at least 1
