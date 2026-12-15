@@ -114,7 +114,10 @@ export function showCode(section) {
   const link = section.querySelector('.code-file');
   const sources = new Map();
 
+  let current = 0;
+
   const select = async (index) => {
+    current = index;
     const snippet = SNIPPETS[index];
     [...tabs.children].forEach((tab, i) => tab.setAttribute('aria-selected', String(i === index)));
     note.textContent = snippet.note;
@@ -122,9 +125,11 @@ export function showCode(section) {
     link.href = REPO + snippet.file;
     try {
       if (!sources.has(snippet.file)) sources.set(snippet.file, fetch(snippet.file).then((r) => r.text()));
-      code.innerHTML = highlight(extractDeclarations(await sources.get(snippet.file), snippet.names));
+      const html = highlight(extractDeclarations(await sources.get(snippet.file), snippet.names));
+      // A slow download must not overwrite a tab chosen after it.
+      if (index === current) code.innerHTML = html;
     } catch {
-      code.textContent = `Couldn’t load src/${snippet.file}; see it on GitHub below.`;
+      if (index === current) code.textContent = `Couldn’t load src/${snippet.file}; see it on GitHub below.`;
     }
   };
 
